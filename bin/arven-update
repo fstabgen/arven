@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Скачивает или обновляет Arven с GitHub. Систему не обновляет.
+set -euo pipefail
+
+dir="${ARVEN_DIR:-$HOME/arven}"
+
+command -v git >/dev/null || sudo pacman -S git
+
+if [[ -d $dir/.git ]]; then
+    git -C "$dir" pull --ff-only
+else
+    git clone -b first-stage https://github.com/fstabgen/arven "$dir"
+fi
+
+# ставим только то, чего ещё нет
+mapfile -t packages < "$dir/packages.txt"
+mapfile -t missing < <(pacman -T "${packages[@]}")
+if ((${#missing[@]})); then
+    echo "Не хватает: ${missing[*]}"
+    sudo pacman -S "${missing[@]}"
+fi
+
+"$dir/bin/arven-apply"
+echo "Arven обновлён."

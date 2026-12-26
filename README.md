@@ -2,11 +2,13 @@
 
 Лёгкий десктоп на Arch Linux: Wayfire, плавающие окна, простые анимации. Ранняя версия.
 
-## Установка
+## Установка и обновление
 
 ```bash
-sudo pacman -S --needed - < packages.txt
+bash <(curl -fsSL https://raw.githubusercontent.com/fstabgen/arven/first-stage/bin/arven-update)
 ```
+
+Скачивает Arven в `~/arven`, доставляет недостающие пакеты и собирает конфиг. Систему не обновляет.
 
 ## Запуск
 
