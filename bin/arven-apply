@@ -115,9 +115,10 @@ def build(s):
         "light_up": ("repeatable_binding", "KEY_BRIGHTNESSUP", "brightnessctl set 5%+"),
         "light_down": ("repeatable_binding", "KEY_BRIGHTNESSDOWN", "brightnessctl set 5%-"),
         "play": ("binding", "KEY_PLAYPAUSE | <super> <shift> KEY_SPACE", "playerctl play-pause"),
-        "shot_area": ("binding", "KEY_SYSRQ", 'grim -g "$(slurp)" - | wl-copy'),
-        "shot_full": ("binding", "<super> KEY_SYSRQ", "grim - | wl-copy"),
     }
+    shot = shlex.quote(str(ROOT / "bin" / "arven-shot"))
+    fixed["shot_area"] = ("binding", one_line(keys["screenshot"]), one_line(shot))
+    fixed["shot_full"] = ("binding", one_line(keys["screenshot_full"]), one_line(shot + " full"))
     for name, (prefix, key, cmd) in fixed.items():
         command[f"{prefix}_{name}"] = key
         command[f"command_{name}"] = cmd

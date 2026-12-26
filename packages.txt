@@ -1,6 +1,6 @@
 wayfire
 quickshell
-swaybg
+awww
 kitty
 fuzzel
 firefox
