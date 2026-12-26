@@ -24,7 +24,8 @@
     "workspaces": 9,
     "wallpaper": "dusk.png",
     "logo": true,
-    "switcher": true
+    "switcher": true,
+    "switch_ms": 400
   },
   "animations": {
     "enabled": true,

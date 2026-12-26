@@ -1,4 +1,5 @@
 //@ pragma Env QT_QUICK_CONTROLS_STYLE = Basic
+//@ pragma IconTheme Papirus-Dark
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -50,7 +51,8 @@ ShellRoot {
             { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" }
         ] },
         { title: "Поведение", fields: [
-            { path: "desktop.switcher", label: "Затемнение и столы при переходе", type: "bool" },
+            { path: "desktop.switcher", label: "Индикатор столов вместо анимации переезда", type: "bool" },
+            { path: "desktop.switch_ms", label: "Сколько виден индикатор столов, мс", type: "int", from: 150, to: 1500, step: 50 },
             { path: "animations.enabled", label: "Анимации", type: "bool" },
             { path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 },
             { path: "desktop.workspaces", label: "Рабочие столы", type: "int", from: 1, to: 9 },

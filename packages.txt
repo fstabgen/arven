@@ -27,4 +27,6 @@ pkgconf
 glm
 gtk4
 xdg-utils
+papirus-icon-theme
+libnotify
 nano

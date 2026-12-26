@@ -49,7 +49,7 @@ Row {
                 readonly property real edge: (2 - slot.index) * 36
                 x: slot.width - width + edge
                 y: -height - 8
-                width: 210
+                width: Math.max(210, question.implicitWidth + 24)
                 height: question.implicitHeight + 20
                 radius: 14
                 color: Style.side
