@@ -1,0 +1,10 @@
+#!/bin/sh
+# Запуск Arven из TTY.
+ARVEN_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+export ARVEN_DIR
+export ARVEN_SESSION=1
+export XDG_CURRENT_DESKTOP=Arven:wlroots
+export XDG_SESSION_TYPE=wayland
+
+"$ARVEN_DIR/bin/arven-apply" || exit 1
+exec wayfire -c "${XDG_CONFIG_HOME:-$HOME/.config}/arven/wayfire.ini"

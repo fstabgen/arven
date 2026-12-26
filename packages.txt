@@ -1,0 +1,15 @@
+wayfire
+quickshell
+swaybg
+kitty
+fuzzel
+firefox
+swaylock
+wireplumber
+brightnessctl
+playerctl
+grim
+slurp
+wl-clipboard
+ttf-jetbrains-mono
+python
