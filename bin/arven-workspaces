@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Связь панели с Wayfire по IPC.
+
+arven-workspaces watch          печатает состояние столов строками JSON
+arven-workspaces go ID N        переключить экран ID на стол N (с нуля)
+"""
+import json
+import os
+import socket
+import struct
+import sys
+
+
+def connect():
+    path = os.environ.get("WAYFIRE_SOCKET")
+    if not path:
+        sys.exit("Нет WAYFIRE_SOCKET: это не сессия Wayfire")
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.connect(path)
+    return sock.makefile("rwb")
+
+
+def send(stream, method, data=None):
+    body = json.dumps({"method": method, "data": data or {}}).encode()
+    stream.write(struct.pack("=I", len(body)) + body)
+    stream.flush()
+
+
+def receive(stream):
+    header = stream.read(4)
+    if len(header) < 4:
+        sys.exit(0)  # Wayfire закрылся
+    return json.loads(stream.read(struct.unpack("=I", header)[0]))
+
+
+def views(output):
+    """Окна экрана по столам. Отдельное соединение, чтобы не смешать ответ с событиями."""
+    stream = connect()
+    send(stream, "window-rules/list-views")
+    area, current = output["geometry"], output["workspace"]["x"]
+    found = []
+    for view in receive(stream):
+        if view.get("output-id") != output["id"] or view.get("role") != "toplevel" \
+                or not view.get("mapped") or view.get("minimized"):
+            continue
+        g = view["geometry"]
+        # координаты окна считаются от текущего стола
+        shift = int((g["x"] + g["width"] / 2) // area["width"])
+        found.append({"app": view.get("app-id", ""), "space": current + shift,
+                      "x": (g["x"] - shift * area["width"]) / area["width"], "y": g["y"] / area["height"],
+                      "w": g["width"] / area["width"], "h": g["height"] / area["height"]})
+    stream.close()
+    return found
+
+
+def report(output, switching=False):
+    space = output["workspace"]
+    print(json.dumps({"id": output["id"], "name": output["name"], "windows": views(output),
+                      "current": space["x"], "count": space["grid_width"], "switching": switching}), flush=True)
+
+
+def watch():
+    stream = connect()
+    send(stream, "window-rules/list-outputs")
+    for output in receive(stream):
+        report(output)
+    send(stream, "window-rules/events/watch",
+         {"events": ["wset-workspace-changed", "output-added", "plugin-activation-state-changed"]})
+    active = {}  # экран -> какие плагины сейчас переключают столы
+    while True:
+        message = receive(stream)
+        output = message.get("output-data") or message.get("output")
+        if not isinstance(output, dict):
+            continue
+        plugins = active.setdefault(output["id"], set())
+        if message.get("event") == "plugin-activation-state-changed":
+            if message["plugin"] not in ("vswitch", "vswipe"):
+                continue
+            (plugins.add if message["state"] else plugins.discard)(message["plugin"])
+        report(output, bool(plugins))
+
+
+def go(output_id, number):
+    stream = connect()
+    send(stream, "vswitch/set-workspace", {"x": number, "y": 0, "output-id": output_id})
+    receive(stream)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["watch"]:
+        watch()
+    elif len(sys.argv) == 4 and sys.argv[1] == "go":
+        go(int(sys.argv[2]), int(sys.argv[3]))
+    else:
+        sys.exit(__doc__)

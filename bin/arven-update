@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Устанавливает или обновляет Arven. Систему не обновляет.
+set -euo pipefail
+
+branch="first-stage"
+repo="${XDG_CACHE_HOME:-$HOME/.cache}/arven/repo"
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
+
+command -v git >/dev/null || sudo pacman -S git
+
+# в кэше лежит только копия с GitHub, её можно смело переписывать
+if [[ -d $repo/.git ]]; then
+    git -C "$repo" fetch -q origin "$branch"
+    git -C "$repo" reset -q --hard FETCH_HEAD
+else
+    rm -rf "$repo"
+    git clone -q -b "$branch" https://github.com/fstabgen/arven "$repo"
+fi
+
+# ставим только то, чего ещё нет
+mapfile -t packages < "$repo/packages.txt"
+mapfile -t missing < <(pacman -T "${packages[@]}")
+if ((${#missing[@]})); then
+    echo "Не хватает: ${missing[*]}"
+    sudo pacman -S "${missing[@]}"
+fi
+
+# сама программа живёт вне кэша, чтобы чистка кэша ничего не сломала
+mkdir -p "$(dirname "$dir")"
+rm -rf "$dir.new" "$dir.old"
+cp -r "$repo" "$dir.new"
+rm -rf "$dir.new/.git"
+[[ -e $dir ]] && mv "$dir" "$dir.old"
+mv "$dir.new" "$dir"
+rm -rf "$dir.old"
+
+# скругление окон: плагин pixdecor (MIT), собирается под установленный Wayfire
+pixdecor_commit="bbe05b4"
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+stamp="$data/wayfire/arven-pixdecor"
+version="$(wayfire --version)"
+if [[ ! -f $stamp || $(<"$stamp") != "$version" ]]; then
+    source="${XDG_CACHE_HOME:-$HOME/.cache}/arven/pixdecor"
+    rm -f "$stamp"
+    if { [[ -d $source/.git ]] || git clone -q https://github.com/soreau/pixdecor "$source"; } &&
+        git -C "$source" checkout -q "$pixdecor_commit" &&
+        wayfire-plugin install "$source"; then
+        mkdir -p "${stamp%/*}"
+        echo "$version" >"$stamp"
+    else
+        echo "Скругления собрать не удалось: окна останутся с обычными заголовками."
+    fi
+fi
+
+"$dir/bin/arven-apply"
+echo "Arven обновлён: $dir"
+echo "Запуск из TTY: $dir/bin/arven-session"
