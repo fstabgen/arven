@@ -21,10 +21,25 @@ PanelWindow {
     implicitHeight: options.height
     color: "transparent"
 
+    // solid — одна полоса; center — «Пуск» и док переезжают в середину; islands — три острова
+    readonly property string mode: options.mode
+    function list(text) { return text.split(" ").filter(name => name) }
+    readonly property var names: {
+        let left = list(options.left), center = list(options.center), right = list(options.right)
+        if (mode === "center") {
+            const moved = name => name === "launcher" || name === "dock"
+            const taken = left.concat(right).filter(moved)
+            left = left.filter(name => !moved(name))
+            right = right.filter(name => !moved(name))
+            center = taken.concat(center)
+        }
+        return { left: left.join(" "), center: center.join(" "), right: right.join(" ") }
+    }
+
     // Виджеты в настройках перечислены через пробел: так задаются состав и порядок.
     function widgets(text) {
         const known = { launcher: launcher, workspaces: spaces, windows: windows, clock: clock,
-                        tray: tray, volume: volume, battery: battery, settings: settingsButton, power: power }
+                        tray: tray, dock: dock, volume: volume, battery: battery, settings: settingsButton, power: power }
         return text.split(" ").filter(name => known[name]).map(name => known[name])
     }
 
@@ -42,28 +57,78 @@ PanelWindow {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
+    component Island: Rectangle {
+        property Item inner
+        visible: panel.mode === "islands" && inner.width > 0
+        width: inner.width + 16
+        height: panel.options.height
         radius: Style.radius
         color: Style.bg
         border.width: 1
         border.color: Style.line
+    }
 
-        Section {
-            anchors.left: parent.left
-            anchors.leftMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            items: panel.widgets(panel.options.left)
-        }
-        Section {
-            anchors.centerIn: parent
-            items: panel.widgets(panel.options.center)
-        }
-        Section {
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            items: panel.widgets(panel.options.right)
+    Rectangle {
+        anchors.fill: parent
+        visible: panel.mode !== "islands"
+        radius: Style.radius
+        color: Style.bg
+        border.width: 1
+        border.color: Style.line
+    }
+    Island { inner: leftSide; x: 0 }
+    Island { inner: middle; anchors.horizontalCenter: parent.horizontalCenter }
+    Island { inner: rightSide; anchors.right: parent.right }
+
+    Section {
+        id: leftSide
+        anchors.left: parent.left
+        anchors.leftMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        items: panel.widgets(panel.names.left)
+    }
+    Section {
+        id: middle
+        anchors.centerIn: parent
+        items: panel.widgets(panel.names.center)
+    }
+    Section {
+        id: rightSide
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        items: panel.widgets(panel.names.right)
+    }
+
+    // закреплённые программы
+    Component {
+        id: dock
+        Row {
+            spacing: 4
+            Repeater {
+                model: panel.options.pinned
+                Rectangle {
+                    id: pin
+                    required property string modelData
+                    readonly property var entry: DesktopEntries.heuristicLookup(modelData)
+                    visible: entry !== null
+                    width: 34
+                    height: 30
+                    radius: 10
+                    color: pinArea.containsMouse ? Style.hover : "transparent"
+                    IconImage {
+                        anchors.centerIn: parent
+                        implicitSize: 22
+                        source: Quickshell.iconPath(pin.entry ? pin.entry.icon : pin.modelData, "application-x-executable")
+                    }
+                    MouseArea {
+                        id: pinArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: pin.entry.execute()
+                    }
+                }
+            }
         }
     }
 

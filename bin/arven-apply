@@ -7,6 +7,7 @@ Wayfire сам перечитывает конфиг после изменени
 import json
 import os
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -44,6 +45,13 @@ def build(s):
                "foreign-toplevel", "gtk-shell", "session-lock", "shortcuts-inhibit",
                "wayfire-shell", "window-rules", "idle"]
 
+    if s["panel"]["mode"] not in ("solid", "center", "islands"):
+        sys.exit("panel.mode: solid, center или islands")
+    check_tiles(s["launcher"]["tiles"])
+    height = int(win["title_height"])
+    decorator = "pixdecor" if win["rounded"] and pixdecor_ready() else "decoration"
+    plugins[plugins.index("decoration")] = decorator
+
     sections = {
         "core": {
             "plugins": " ".join(plugins),
@@ -59,14 +67,6 @@ def build(s):
             "mouse_accel_profile": one_line(s["mouse"]["accel_profile"]),
             "natural_scroll": str(bool(s["mouse"]["natural_scroll_touchpad"])).lower(),
             "disable_touchpad_while_typing": "false",
-        },
-        "decoration": {
-            "title_height": int(win["title_height"]),
-            "border_size": int(win["border_size"]),
-            "button_order": one_line(win["buttons"]),
-            "active_color": color(win["active_color"]),
-            "inactive_color": color(win["inactive_color"]),
-            "font": one_line(win["font"]),
         },
         "move": {"activate": "<super> BTN_LEFT", "enable_snap": "true"},
         "resize": {"activate": "<super> BTN_RIGHT"},
@@ -97,6 +97,34 @@ def build(s):
         },
     }
 
+    if decorator == "decoration":
+        sections["decoration"] = {
+            "title_height": height,
+            "border_size": int(win["border_size"]),
+            "button_order": one_line(win["buttons"]),
+            "active_color": color(win["active_color"]),
+            "inactive_color": color(win["inactive_color"]),
+            "font": one_line(win["font"]),
+            # по умолчанию буквы занимают 0.8 высоты полосы, это слишком крупно
+            "font_scale": 0.5,
+        }
+    else:
+        sections["pixdecor"] = {
+            # высоту полосы pixdecor считает из размера шрифта
+            "title_font": one_line(f"{win['font']} {max(9, round((height - 8) * 2 / 3))}px"),
+            "border_size": int(win["border_size"]),
+            "button_layout": ":" + one_line(",".join(win["buttons"].split())),
+            "button_color": color("#E5E9F0FF"),
+            "fg_color": color(win["active_color"]),
+            "bg_color": color(win["inactive_color"]),
+            "fg_text_color": color("#E5E9F0FF"),
+            "bg_text_color": color("#8F9AAEFF"),
+            "effect_type": "none",
+            "overlay_engine": "rounded_corners",
+            "rounded_corner_radius": int(win["corner_radius"]),
+            "shadow_radius": 10 if win["shadow"] else 0,
+        }
+
     for n in range(1, count + 1):
         sections["vswitch"][f"binding_{n}"] = f"<super> KEY_{n}"
         sections["vswitch"][f"with_win_{n}"] = f"<super> <shift> KEY_{n}"
@@ -107,6 +135,10 @@ def build(s):
     for name in ("terminal", "launcher", "browser", "lock", "settings"):
         command[f"binding_{name}"] = one_line(keys[name])
         command[f"command_{name}"] = one_line(apps[name] or own[name])
+    # при открытом «Пуске» эта же клавиша переключает его в оболочку команд
+    if not apps["launcher"]:
+        command["command_terminal"] = one_line(
+            "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call launcher terminal || " + apps["terminal"])
 
     fixed = {
         "vol_up": ("repeatable_binding", "KEY_VOLUMEUP", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"),
@@ -152,6 +184,24 @@ org.freedesktop.impl.portal.Screenshot=wlr
 """
 
 
+def check_tiles(tiles):
+    needed = {"clock": (), "weather": (), "app": ("id",), "folder": ("path",), "group": ("name", "items")}
+    for tile in tiles:
+        if tile["type"] not in needed or any(key not in tile for key in needed[tile["type"]]):
+            raise ValueError(f"неверная плитка: {tile}")
+
+
+def pixdecor_ready():
+    """Плагин собирается под конкретную версию Wayfire; после её обновления его надо пересобрать."""
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    try:
+        built = (data / "wayfire" / "arven-pixdecor").read_text().strip()
+        now = subprocess.run(["wayfire", "--version"], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    return built == now
+
+
 def merge(defaults, user):
     """Берёт настройки пользователя, недостающие добавляет из defaults."""
     if not isinstance(defaults, dict):
@@ -163,9 +213,15 @@ def merge(defaults, user):
 
 def upgrade(user):
     """Переносит настройки прошлых версий, не трогая то, что меняли руками."""
-    if user.get("version", 1) >= 2:
-        return
+    version = user.get("version", 1)
     panel = user.get("panel", {})
+    if version < 3:
+        # столы с панели убраны, на их месте док
+        if panel.get("left") == "launcher workspaces windows":
+            del panel["left"]
+        user["version"] = 3
+    if version >= 2:
+        return
     if panel.get("center") == "clock" and panel.get("right") == "tray volume battery settings power":
         del panel["center"], panel["right"]
     if user.get("apps", {}).get("launcher") == "fuzzel":
@@ -174,7 +230,6 @@ def upgrade(user):
         del user["windows"]["buttons"]
     if user.get("keys", {}).get("minimize") == "none":
         del user["keys"]["minimize"]
-    user["version"] = 2
 
 
 def write(path, text):
@@ -202,6 +257,8 @@ def main():
         text = build(settings)
     except (json.JSONDecodeError, KeyError, ValueError, TypeError) as error:
         sys.exit(f"Ошибка в настройках: {error}")
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "arven"
+    state.mkdir(parents=True, exist_ok=True)
     write(path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
     write(CONFIG / "wayfire.ini", text)
     portals = CONFIG.parent / "xdg-desktop-portal"
