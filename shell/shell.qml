@@ -1,4 +1,5 @@
 //@ pragma Env QT_QUICK_CONTROLS_STYLE = Basic
+//@ pragma IconTheme Papirus-Dark
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -49,11 +50,15 @@ ShellRoot {
     Launcher {
         id: launcher
         shell: app
+        quiet: notifications.quiet
+        onQuietRequested: notifications.quiet = !notifications.quiet
         onScreenshot: screenshot.open()
         onSession: name => curtain.run(name)
     }
 
     Curtain { id: curtain; shell: app }
+    Notifications { id: notifications; shell: app }
+    Osd { id: osd; shell: app }
 
     Variants {
         model: app.settings ? Quickshell.screens : []
@@ -82,6 +87,11 @@ ShellRoot {
         target: "launcher"
         function toggle(): void { launcher.toggle() }
         function terminal(): void { launcher.terminalKey() }
+    }
+
+    IpcHandler {
+        target: "osd"
+        function brightness(): void { osd.brightness() }
     }
 
     IpcHandler {

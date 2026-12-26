@@ -85,7 +85,8 @@ def build(s):
             "minimize_animation": kind("zoom"),
             "startup_duration": ms,
         },
-        "vswitch": {"duration": ms},
+        # с индикатором переход рисует он: переезд Wayfire закрыл бы его собой
+        "vswitch": {"duration": "0ms" if desk["switcher"] else ms},
         "vswipe": {"fingers": 3, "duration": ms},
         "fast-switcher": {
             "activate": "<alt> KEY_TAB",
@@ -151,6 +152,10 @@ def build(s):
     }
     if s["panel"]["position"] not in ("top", "bottom"):
         sys.exit("panel.position: top или bottom")
+    osd = " && quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call osd brightness"
+    for name in ("light_up", "light_down"):
+        prefix, key, cmd = fixed[name]
+        fixed[name] = (prefix, key, cmd + one_line(osd))
     shot = shlex.quote(str(ROOT / "bin" / "arven-shot"))
     fixed["shot_area"] = ("binding", one_line(keys["screenshot"]), one_line(shot))
     fixed["shot_full"] = ("binding", one_line(keys["screenshot_full"]), one_line(shot + " full"))

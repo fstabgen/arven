@@ -53,10 +53,10 @@ def views(output):
     return found
 
 
-def report(output):
+def report(output, switching=False):
     space = output["workspace"]
     print(json.dumps({"id": output["id"], "name": output["name"], "windows": views(output),
-                      "current": space["x"], "count": space["grid_width"]}), flush=True)
+                      "current": space["x"], "count": space["grid_width"], "switching": switching}), flush=True)
 
 
 def watch():
@@ -65,12 +65,19 @@ def watch():
     for output in receive(stream):
         report(output)
     send(stream, "window-rules/events/watch",
-         {"events": ["wset-workspace-changed", "output-added"]})
+         {"events": ["wset-workspace-changed", "output-added", "plugin-activation-state-changed"]})
+    active = {}  # экран -> какие плагины сейчас переключают столы
     while True:
         message = receive(stream)
         output = message.get("output-data") or message.get("output")
-        if isinstance(output, dict):
-            report(output)
+        if not isinstance(output, dict):
+            continue
+        plugins = active.setdefault(output["id"], set())
+        if message.get("event") == "plugin-activation-state-changed":
+            if message["plugin"] not in ("vswitch", "vswipe"):
+                continue
+            (plugins.add if message["state"] else plugins.discard)(message["plugin"])
+        report(output, bool(plugins))
 
 
 def go(output_id, number):

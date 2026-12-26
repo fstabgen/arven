@@ -15,18 +15,29 @@ Scope {
     readonly property int current: space ? space.current : -1
     property int previous: -1
     property bool shown: false
-    readonly property int speed: shell.settings.animations.enabled ? 180 : 0
+    readonly property int speed: shell.settings.animations.enabled ? 90 : 0
+    // Wayfire сообщает, когда переход начался и кончился; жест держит его, пока пальцы на тачпаде
+    readonly property bool switching: space !== undefined && space.switching === true
+    readonly property bool enabled: shell.settings.desktop.switcher
 
+    function appear() {
+        if (!enabled) return
+        shown = true
+        minimum.restart()
+    }
+
+    onSwitchingChanged: {
+        if (switching) appear()
+        else if (!minimum.running) shown = false
+    }
     onCurrentChanged: {
         if (current < 0) return
-        if (previous >= 0 && previous !== current && shell.settings.desktop.switcher) {
-            shown = true
-            hide.restart()
-        }
+        if (previous >= 0 && previous !== current) appear()
         previous = current
     }
 
-    Timer { id: hide; interval: 750; onTriggered: root.shown = false }
+    // переключение клавишами мгновенное, поэтому индикатор держится не меньше этого времени
+    Timer { id: minimum; interval: root.shell.settings.desktop.switch_ms; onTriggered: if (!root.switching) root.shown = false }
 
     Loader {
         id: loader

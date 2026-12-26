@@ -20,6 +20,8 @@ Scope {
     property var weather: ({ temperature: "—", text: "Укажи город в настройках", city: null, at: 0 })
     readonly property int speed: shell.settings && shell.settings.animations.enabled ? 160 : 0
 
+    property bool quiet: false
+    signal quietRequested()
     signal screenshot()
     signal session(string name)
 
@@ -89,6 +91,7 @@ Scope {
         { name: "panel center", hint: "логотип и док по центру", run: () => shell.save(s => s.panel.mode = "center") },
         { name: "panel islands", hint: "панель островами", run: () => shell.save(s => s.panel.mode = "islands") },
         { name: "update", hint: "обновить Arven (без обновления системы)", run: () => inTerminal(["sh", "-c", '"$0"; echo; read -r -p "Enter — закрыть " _', shell.root + "/bin/arven-update"]) },
+        { name: "dnd", hint: hub.quiet ? "уведомления скрыты, включить" : "не беспокоить", run: () => hub.quietRequested() },
         { name: "lock", hint: "заблокировать", run: () => hub.session("lock") },
         { name: "logout", hint: "выйти из сеанса", run: () => hub.session("logout") },
         { name: "reboot", hint: "перезагрузить", run: () => hub.session("reboot") },
