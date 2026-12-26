@@ -2,7 +2,7 @@
 # Устанавливает или обновляет Arven. Систему не обновляет.
 set -euo pipefail
 
-branch="first-stage"
+branch="main"
 repo="${XDG_CACHE_HOME:-$HOME/.cache}/arven/repo"
 dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
 
