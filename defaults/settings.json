@@ -40,7 +40,9 @@
     "close": "<super> KEY_C | <alt> KEY_F4",
     "fullscreen": "<super> KEY_P",
     "minimize": "none",
-    "settings": "<super> KEY_I"
+    "settings": "<super> KEY_I",
+    "screenshot": "KEY_SYSRQ | <super> <shift> KEY_S",
+    "screenshot_full": "<super> KEY_SYSRQ | <super> <shift> KEY_A"
   },
   "autostart": []
 }

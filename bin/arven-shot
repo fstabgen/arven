@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Скриншот в ~/Pictures/Screenshots и в буфер обмена.
+# arven-shot        выделить область
+# arven-shot full   весь экран
+set -euo pipefail
+
+folder="$HOME/Pictures/Screenshots"
+mkdir -p "$folder"
+file="$folder/$(date +%F_%H-%M-%S).png"
+
+if [[ ${1:-} == full ]]; then
+    grim "$file"
+else
+    area=$(slurp) || exit 0    # Esc отменяет
+    grim -g "$area" "$file"
+fi
+wl-copy --type image/png < "$file"

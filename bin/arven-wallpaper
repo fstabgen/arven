@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Держит обои Arven: следит за settings.json и перезапускает swaybg.
+"""Держит обои Arven: следит за settings.json и меняет их через awww.
 
 Запускается один раз из автозапуска Wayfire.
 """
@@ -17,30 +17,32 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "a
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
 
 
-def command_for(desktop):
-    command = ["swaybg", "-c", desktop["background"][:7]]
+def command_for(settings):
+    desktop = settings["desktop"]
+    color = desktop["background"][1:7]
     name = desktop.get("wallpaper")
-    if not name:
-        return command
-    image = Path(name).expanduser()
-    if not image.is_absolute():
-        # встроенные обои: с логотипом или чистые
-        folder = ROOT / "wallpapers"
-        if not desktop.get("logo", True):
-            folder = folder / "plain"
-        image = folder / name
-    if image.is_file():
-        return command + ["-i", str(image), "-m", "fill"]
-    print(f"Нет файла обоев: {image}", file=sys.stderr, flush=True)
-    return command
+    if name:
+        image = Path(name).expanduser()
+        if not image.is_absolute():
+            # встроенные обои: с логотипом или чистые
+            folder = ROOT / "wallpapers"
+            if not desktop.get("logo", True):
+                folder = folder / "plain"
+            image = folder / name
+        if image.is_file():
+            fade = "fade" if settings["animations"]["enabled"] else "none"
+            return ["awww", "img", str(image), "--transition-type", fade,
+                    "--transition-duration", "0.6", "--transition-fps", "60"]
+        print(f"Нет файла обоев: {image}", file=sys.stderr, flush=True)
+    return ["awww", "clear", color]
 
 
 def main():
     display = os.environ.get("WAYLAND_DISPLAY")
     if not display:
         sys.exit("Нет Wayland-сессии")
-    if not shutil.which("swaybg"):
-        sys.exit("Не найден swaybg: sudo pacman -S swaybg")
+    if not shutil.which("awww"):
+        sys.exit("Не найден awww: sudo pacman -S awww")
 
     # не больше одного на сессию
     lock = open(RUNTIME / f"arven-wallpaper-{Path(display).name}.lock", "w")
@@ -50,24 +52,19 @@ def main():
         return
 
     socket = RUNTIME / display
-    current, process = None, None
-    while socket.exists():
+    daemon = subprocess.Popen(["awww-daemon"])
+    current = None
+    while socket.exists() and daemon.poll() is None:
         try:
-            settings = json.loads((CONFIG / "settings.json").read_text(encoding="utf-8"))
-            command = command_for(settings["desktop"])
+            command = command_for(json.loads((CONFIG / "settings.json").read_text(encoding="utf-8")))
         except (OSError, ValueError, KeyError):
             command = current
-        if command and command != current:
-            old = process
-            process = subprocess.Popen(command)
+        # пока демон не поднялся, awww вернёт ошибку, и мы повторим
+        if command and command != current and subprocess.run(command, check=False).returncode == 0:
             current = command
-            if old:
-                time.sleep(0.3)  # новые обои поверх старых, без мигания
-                old.terminate()
-                old.wait()
         time.sleep(0.5)
-    if process:
-        process.terminate()
+    if daemon.poll() is None:
+        daemon.terminate()
 
 
 if __name__ == "__main__":

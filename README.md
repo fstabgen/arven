@@ -37,3 +37,6 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fstabgen/arven/first-stage/b
 
 Win+1…9 стол, Win+Shift+1…9 перенести окно, Win+Q терминал, Win+D лаунчер,
 Win+F браузер, Win+C закрыть, Win+P весь экран, Win+←/→/↑/↓ прилипание, Alt+Tab окна.
+
+Скриншоты: Win+Shift+S область, Win+Shift+A весь экран (или PrtSc / Win+PrtSc).
+Сохраняются в `~/Pictures/Screenshots`.

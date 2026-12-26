@@ -56,6 +56,8 @@ ShellRoot {
             { path: "keys.browser", label: "Браузер" },
             { path: "keys.lock", label: "Блокировка" },
             { path: "keys.settings", label: "Настройки" },
+            { path: "keys.screenshot", label: "Скриншот области" },
+            { path: "keys.screenshot_full", label: "Скриншот экрана" },
             { path: "keys.close", label: "Закрыть окно" },
             { path: "keys.fullscreen", label: "Во весь экран" },
             { path: "keys.minimize", label: "Свернуть (none = выкл.)" }
