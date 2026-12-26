@@ -54,6 +54,20 @@ class Plan(unittest.TestCase):
         self.assertIn("-t 1:ef00", text[2])
         self.assertNotIn("nvme", " ".join(text))
 
+    def test_efi_and_root_on_different_disks(self):
+        blank = self.disks[1]
+        d.new_table(blank)
+        d.assign(self.disks, d.create(blank, *d.free_regions(blank)[0]), "/")
+        d.assign(self.disks, self.disks[0]["parts"][0], "efi")
+        self.assertEqual(d.problems(self.disks, "grub"), [])
+        text = [" ".join(c) for c in d.commands(self.disks, self.before, "grub")]
+        self.assertIn("mount /dev/sda1 /mnt", text)
+        self.assertIn("mount --mkdir /dev/nvme0n1p1 /mnt/boot/efi", text)
+        self.assertFalse(any("nvme" in c and not c.startswith("mount") for c in text))
+        # 260 МБ EFI от Windows тесен для systemd-boot
+        self.assertEqual(len(d.warnings(self.disks, self.before, "systemd-boot")), 1)
+        self.assertEqual(d.warnings(self.disks, self.before, "grub"), [])
+
     def test_live_medium_is_locked(self):
         self.assertTrue(self.disks[2]["busy"])
         self.assertIn("занят", d.editable(self.disks[2]))

@@ -12,6 +12,7 @@ MiB = 1024 ** 2
 GiB = 1024 ** 3
 MIN_ROOT = 15 * GiB
 MIN_ESP = 200 * MiB
+ROOMY_ESP = 500 * MiB            # для systemd-boot: ядра и initramfs лежат прямо в EFI
 MOUNTS = ("/", "/home", "efi", "swap")
 FORMATS = ("ext4", "btrfs", "fat32", "swap")
 TYPE_CODES = {"/": "8300", "/home": "8300", "efi": "ef00", "swap": "8200", None: "8300"}
@@ -189,9 +190,12 @@ def problems(disks, loader):
     return found
 
 
-def warnings(disks, before):
-    """Что будет потеряно."""
+def warnings(disks, before, loader=None):
+    """Что будет потеряно и что может пойти не так."""
     found = []
+    if loader == "systemd-boot":
+        found += ["EFI-раздел %s всего %s: ядрам может не хватить места, надёжнее GRUB" % (p["path"], human(p["size"]))
+                  for disk in disks for p in disk["parts"] if p["mount"] == "efi" and p["size"] < ROOMY_ESP]
     for disk, old in zip(disks, before):
         kept = {part["num"]: part for part in disk["parts"] if not part["new"]}
         for part in old["parts"]:
