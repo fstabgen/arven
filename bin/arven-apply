@@ -102,7 +102,8 @@ def build(s):
         sections["vswitch"][f"with_win_{n}"] = f"<super> <shift> KEY_{n}"
 
     command = {}
-    own = {"settings": "quickshell -p " + shlex.quote(str(ROOT / "settings-ui"))}
+    own = {"settings": "quickshell -p " + shlex.quote(str(ROOT / "settings-ui")),
+           "launcher": "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call launcher toggle"}
     for name in ("terminal", "launcher", "browser", "lock", "settings"):
         command[f"binding_{name}"] = one_line(keys[name])
         command[f"command_{name}"] = one_line(apps[name] or own[name])
@@ -128,7 +129,8 @@ def build(s):
 
     auto = {
         "autostart_wf_shell": "false",
-        "env": "dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP",
+        "env": "dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP"
+               " && systemctl --user restart xdg-desktop-portal-wlr xdg-desktop-portal",
     }
     auto["wallpaper"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-wallpaper")))
     auto["shell"] = one_line("quickshell -p " + shlex.quote(str(ROOT / "shell")))
@@ -143,6 +145,13 @@ def build(s):
     return "\n".join(out) + "\n"
 
 
+PORTALS = """[preferred]
+default=gtk
+org.freedesktop.impl.portal.ScreenCast=wlr
+org.freedesktop.impl.portal.Screenshot=wlr
+"""
+
+
 def merge(defaults, user):
     """Берёт настройки пользователя, недостающие добавляет из defaults."""
     if not isinstance(defaults, dict):
@@ -150,6 +159,22 @@ def merge(defaults, user):
     if not isinstance(user, dict):
         raise ValueError(f"ожидался объект, а не {user!r}")
     return {k: merge(v, user[k]) if k in user else v for k, v in defaults.items()}
+
+
+def upgrade(user):
+    """Переносит настройки прошлых версий, не трогая то, что меняли руками."""
+    if user.get("version", 1) >= 2:
+        return
+    panel = user.get("panel", {})
+    if panel.get("center") == "clock" and panel.get("right") == "tray volume battery settings power":
+        del panel["center"], panel["right"]
+    if user.get("apps", {}).get("launcher") == "fuzzel":
+        del user["apps"]["launcher"]
+    if user.get("windows", {}).get("buttons") == "maximize close":
+        del user["windows"]["buttons"]
+    if user.get("keys", {}).get("minimize") == "none":
+        del user["keys"]["minimize"]
+    user["version"] = 2
 
 
 def write(path, text):
@@ -171,18 +196,17 @@ def main():
             user = json.loads(path.read_text(encoding="utf-8"))
         else:
             user = {}
-        # настройки с времён без панели: вернуть кнопку «свернуть»
-        if not save and user and "panel" not in user:
-            if user.get("windows", {}).get("buttons") == "maximize close":
-                del user["windows"]["buttons"]
-            if user.get("keys", {}).get("minimize") == "none":
-                del user["keys"]["minimize"]
+        if not save and user:
+            upgrade(user)
         settings = merge(defaults, user)
         text = build(settings)
     except (json.JSONDecodeError, KeyError, ValueError, TypeError) as error:
         sys.exit(f"Ошибка в настройках: {error}")
     write(path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
     write(CONFIG / "wayfire.ini", text)
+    portals = CONFIG.parent / "xdg-desktop-portal"
+    portals.mkdir(exist_ok=True)
+    write(portals / "arven-portals.conf", PORTALS)
     print(f"Готово: {CONFIG / 'wayfire.ini'}")
 
 

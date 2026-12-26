@@ -1,4 +1,5 @@
 {
+  "version": 2,
   "keyboard": {
     "layouts": "us,ru",
     "switch": "grp:win_space_toggle"
@@ -27,7 +28,7 @@
   },
   "apps": {
     "terminal": "kitty --single-instance",
-    "launcher": "fuzzel",
+    "launcher": "",
     "browser": "firefox",
     "lock": "swaylock -f -c 1E222A",
     "settings": ""
@@ -49,7 +50,7 @@
     "position": "bottom",
     "height": 40,
     "left": "launcher workspaces windows",
-    "center": "clock",
-    "right": "tray volume battery settings power"
+    "center": "",
+    "right": "tray clock"
   }
 }

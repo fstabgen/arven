@@ -46,6 +46,23 @@ ShellRoot {
 
     Screenshot { id: screenshot; shell: app }
 
+    Launcher {
+        id: launcher
+        shell: app
+        onScreenshot: screenshot.open()
+    }
+
+    function openLauncher() {
+        const own = app.settings.apps.launcher
+        if (own) Quickshell.execDetached(["sh", "-c", own])
+        else launcher.toggle()
+    }
+
+    IpcHandler {
+        target: "launcher"
+        function toggle(): void { launcher.toggle() }
+    }
+
     IpcHandler {
         target: "screenshot"
         function open(): void { screenshot.open() }
