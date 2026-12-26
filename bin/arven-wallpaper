@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Держит обои Arven: следит за settings.json и меняет их через awww.
+
+Запускается один раз из автозапуска Wayfire.
+"""
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "arven"
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
+
+
+def command_for(settings):
+    desktop = settings["desktop"]
+    color = desktop["background"][1:7]
+    name = desktop.get("wallpaper")
+    if name:
+        image = Path(name).expanduser()
+        if not image.is_absolute():
+            # встроенные обои: с логотипом или чистые
+            folder = ROOT / "wallpapers"
+            if not desktop.get("logo", True):
+                folder = folder / "plain"
+            image = folder / name
+        if image.is_file():
+            fade = "fade" if settings["animations"]["enabled"] else "none"
+            return ["awww", "img", str(image), "--transition-type", fade,
+                    "--transition-duration", "0.6", "--transition-fps", "60"]
+        print(f"Нет файла обоев: {image}", file=sys.stderr, flush=True)
+    return ["awww", "clear", color]
+
+
+def main():
+    display = os.environ.get("WAYLAND_DISPLAY")
+    if not display:
+        sys.exit("Нет Wayland-сессии")
+    if not shutil.which("awww"):
+        sys.exit("Не найден awww: sudo pacman -S awww")
+
+    # не больше одного на сессию
+    lock = open(RUNTIME / f"arven-wallpaper-{Path(display).name}.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+
+    socket = RUNTIME / display
+    daemon = subprocess.Popen(["awww-daemon"])
+    current = None
+    while socket.exists() and daemon.poll() is None:
+        try:
+            command = command_for(json.loads((CONFIG / "settings.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError, KeyError):
+            command = current
+        # пока демон не поднялся, awww вернёт ошибку, и мы повторим
+        if command and command != current and subprocess.run(command, check=False).returncode == 0:
+            current = command
+        time.sleep(0.5)
+    if daemon.poll() is None:
+        daemon.terminate()
+
+
+if __name__ == "__main__":
+    main()
