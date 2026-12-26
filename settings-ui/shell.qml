@@ -24,6 +24,7 @@ ShellRoot {
     readonly property var pages: [
         { title: "Внешний вид", fields: [
             { path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
+            { path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },
             { path: "desktop.background", label: "Цвет фона", type: "color" },
             { path: "windows.title_height", label: "Высота заголовка", type: "int", from: 16, to: 60 },
             { path: "windows.border_size", label: "Толщина рамки", type: "int", from: 0, to: 12 },

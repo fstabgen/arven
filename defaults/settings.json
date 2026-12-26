@@ -18,7 +18,8 @@
   "desktop": {
     "background": "#1E222AFF",
     "workspaces": 9,
-    "wallpaper": "dusk.png"
+    "wallpaper": "dusk.png",
+    "logo": true
   },
   "animations": {
     "enabled": true,
