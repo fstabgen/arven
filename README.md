@@ -28,6 +28,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fstabgen/arven/first-stage/b
 | `bin/arven-apply` | собирает `wayfire.ini` из настроек |
 | `bin/arven-wallpaper` | обои |
 | `settings-ui/` | окно настроек (Quickshell) |
+| `shell/` | фоновая служба: панель и скриншоты |
 | `defaults/settings.json` | настройки по умолчанию |
 | `wallpapers/` | свои обои, нарисованы для Arven |
 
@@ -40,3 +41,4 @@ Win+F браузер, Win+C закрыть, Win+P весь экран, Win+←/�
 
 Скриншоты: Win+Shift+S область, Win+Shift+A весь экран (или PrtSc / Win+PrtSc).
 Сохраняются в `~/Pictures/Screenshots`.
+Свернуть окно: Win+M или щелчок по значку на панели. Средний щелчок по значку закрывает окно.

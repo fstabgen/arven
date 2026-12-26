@@ -44,6 +44,13 @@ def svg():
             '</svg>\n')
 
 
+def mark():
+    """Знак без слова, для панели."""
+    paths = "".join("M" + " L".join(f"{x} {y}" for x, y in shape) + " Z" for shape in (OUTER, INNER))
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -98 560 530">'
+            f'<path fill="#D8DEE9" d="{paths}"/></svg>\n')
+
+
 def draw(color, scale):
     """Знак со словом на прозрачном фоне (рисуем крупнее и уменьшаем)."""
     k = scale * 4
@@ -80,12 +87,13 @@ ASCII = """\
 
 def main():
     Path("assets/logo.svg").write_text(svg(), encoding="utf-8")
+    Path("assets/mark.svg").write_text(mark(), encoding="utf-8")
     Path("assets/logo.txt").write_text(ASCII, encoding="utf-8")
     for name, color in (("dusk", (216, 222, 233)), ("hills", (46, 52, 64)), ("paper", (110, 102, 88))):
         wall = Image.open(f"wallpapers/plain/{name}.png").convert("RGBA")
-        mark = draw(color + (255,), 0.55)
+        sign = draw(color + (255,), 0.55)
         # правый нижний угол, выше будущей панели
-        wall.alpha_composite(mark, (wall.width - mark.width - 130, wall.height - mark.height - 110))
+        wall.alpha_composite(sign, (wall.width - sign.width - 130, wall.height - sign.height - 110))
         wall.convert("RGB").save(f"wallpapers/{name}.png")
 
 

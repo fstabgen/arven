@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Связь панели с Wayfire по IPC.
+
+arven-workspaces watch          печатает состояние столов строками JSON
+arven-workspaces go ID N        переключить экран ID на стол N (с нуля)
+"""
+import json
+import os
+import socket
+import struct
+import sys
+
+
+def connect():
+    path = os.environ.get("WAYFIRE_SOCKET")
+    if not path:
+        sys.exit("Нет WAYFIRE_SOCKET: это не сессия Wayfire")
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.connect(path)
+    return sock.makefile("rwb")
+
+
+def send(stream, method, data=None):
+    body = json.dumps({"method": method, "data": data or {}}).encode()
+    stream.write(struct.pack("=I", len(body)) + body)
+    stream.flush()
+
+
+def receive(stream):
+    header = stream.read(4)
+    if len(header) < 4:
+        sys.exit(0)  # Wayfire закрылся
+    return json.loads(stream.read(struct.unpack("=I", header)[0]))
+
+
+def report(output):
+    space = output["workspace"]
+    print(json.dumps({"id": output["id"], "name": output["name"],
+                      "current": space["x"], "count": space["grid_width"]}), flush=True)
+
+
+def watch():
+    stream = connect()
+    send(stream, "window-rules/list-outputs")
+    for output in receive(stream):
+        report(output)
+    send(stream, "window-rules/events/watch",
+         {"events": ["wset-workspace-changed", "output-added"]})
+    while True:
+        message = receive(stream)
+        output = message.get("output-data") or message.get("output")
+        if isinstance(output, dict):
+            report(output)
+
+
+def go(output_id, number):
+    stream = connect()
+    send(stream, "vswitch/set-workspace", {"x": number, "y": 0, "output-id": output_id})
+    receive(stream)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["watch"]:
+        watch()
+    elif len(sys.argv) == 4 and sys.argv[1] == "go":
+        go(int(sys.argv[2]), int(sys.argv[3]))
+    else:
+        sys.exit(__doc__)

@@ -33,6 +33,13 @@ ShellRoot {
             { path: "windows.font", label: "Шрифт заголовка" },
             { path: "windows.buttons", label: "Кнопки окна" }
         ] },
+        { title: "Панель", fields: [
+            { path: "panel.position", label: "Положение", type: "choice", options: ["bottom", "top"] },
+            { path: "panel.height", label: "Высота", type: "int", from: 32, to: 64, step: 2 },
+            { path: "panel.left", label: "Виджеты слева" },
+            { path: "panel.center", label: "Виджеты по центру" },
+            { path: "panel.right", label: "Виджеты справа (launcher workspaces windows clock tray volume battery settings power)" }
+        ] },
         { title: "Поведение", fields: [
             { path: "animations.enabled", label: "Анимации", type: "bool" },
             { path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 },

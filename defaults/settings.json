@@ -10,7 +10,7 @@
   "windows": {
     "title_height": 28,
     "border_size": 2,
-    "buttons": "maximize close",
+    "buttons": "minimize maximize close",
     "active_color": "#2E3440FF",
     "inactive_color": "#4C566AFF",
     "font": "JetBrains Mono"
@@ -39,10 +39,17 @@
     "lock": "<super> KEY_L",
     "close": "<super> KEY_C | <alt> KEY_F4",
     "fullscreen": "<super> KEY_P",
-    "minimize": "none",
+    "minimize": "<super> KEY_M",
     "settings": "<super> KEY_I",
     "screenshot": "KEY_SYSRQ | <super> <shift> KEY_S",
     "screenshot_full": "<super> KEY_SYSRQ | <super> <shift> KEY_A"
   },
-  "autostart": []
+  "autostart": [],
+  "panel": {
+    "position": "bottom",
+    "height": 40,
+    "left": "launcher workspaces windows",
+    "center": "clock",
+    "right": "tray volume battery settings power"
+  }
 }
