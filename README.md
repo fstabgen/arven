@@ -28,7 +28,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fstabgen/arven/first-stage/b
 | `bin/arven-apply` | собирает `wayfire.ini` из настроек |
 | `bin/arven-wallpaper` | обои |
 | `settings-ui/` | окно настроек (Quickshell) |
-| `shell/` | фоновая служба: панель и скриншоты |
+| `shell/` | фоновая служба: панель, лаунчер и скриншоты |
 | `defaults/settings.json` | настройки по умолчанию |
 | `wallpapers/` | свои обои, нарисованы для Arven |
 

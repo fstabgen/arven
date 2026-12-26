@@ -135,10 +135,22 @@ Scope {
                     id: buttons
                     anchors.centerIn: parent
                     spacing: 4
+                    ArIconButton {
+                        source: "file://" + service.shell.root + "/assets/icons/edit.svg"
+                        hint: "Изменить"
+                        onClicked: overlay.finish("edit")
+                    }
                     ArButton { text: "Сохранить"; primary: true; onClicked: overlay.finish("save") }
-                    ArButton { text: "Изменить"; onClicked: overlay.finish("edit") }
-                    ArButton { text: "Весь экран"; onClicked: overlay.whole() }
-                    ArButton { text: "Отмена"; onClicked: service.active = false }
+                    ArIconButton {
+                        source: "file://" + service.shell.root + "/assets/icons/fullscreen.svg"
+                        hint: "Во весь экран"
+                        onClicked: overlay.whole()
+                    }
+                    ArIconButton {
+                        source: "file://" + service.shell.root + "/assets/icons/cancel.svg"
+                        hint: "Отмена"
+                        onClicked: service.active = false
+                    }
                 }
             }
 

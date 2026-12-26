@@ -2,7 +2,6 @@ wayfire
 quickshell
 awww
 kitty
-fuzzel
 firefox
 swaylock
 wireplumber
@@ -17,3 +16,6 @@ imagemagick
 satty
 qt6-svg
 upower
+xdg-desktop-portal
+xdg-desktop-portal-wlr
+xdg-desktop-portal-gtk

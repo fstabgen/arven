@@ -86,7 +86,7 @@ PanelWindow {
                 id: launcherArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: Quickshell.execDetached(["sh", "-c", panel.shell.settings.apps.launcher])
+                onClicked: panel.shell.openLauncher()
             }
         }
     }
@@ -173,6 +173,7 @@ PanelWindow {
     Component {
         id: clock
         Text {
+            rightPadding: 6
             text: Qt.formatDateTime(time.date, "HH:mm  •  d MMM")
             color: Style.text
             font.pixelSize: 14

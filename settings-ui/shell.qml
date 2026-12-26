@@ -51,7 +51,7 @@ ShellRoot {
         ] },
         { title: "Программы", fields: [
             { path: "apps.terminal", label: "Терминал" },
-            { path: "apps.launcher", label: "Лаунчер" },
+            { path: "apps.launcher", label: "Лаунчер (пусто = свой)" },
             { path: "apps.browser", label: "Браузер" },
             { path: "apps.lock", label: "Блокировка" },
             { path: "apps.settings", label: "Настройки (пусто = это окно)" },
