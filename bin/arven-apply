@@ -7,7 +7,6 @@ Wayfire сам перечитывает конфиг после изменени
 import json
 import os
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 
@@ -174,9 +173,6 @@ def main():
         sys.exit(f"Ошибка в настройках: {error}")
     write(path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
     write(CONFIG / "wayfire.ini", text)
-    # обои перезапускаем только внутри сессии Arven
-    if os.environ.get("ARVEN_SESSION") and os.environ.get("WAYLAND_DISPLAY"):
-        subprocess.run([str(ROOT / "bin" / "arven-wallpaper")], check=False)
     print(f"Готово: {CONFIG / 'wayfire.ini'}")
 
 

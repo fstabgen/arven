@@ -1,46 +1,73 @@
 #!/usr/bin/env python3
-"""Ставит обои из настроек Arven через swaybg."""
+"""Держит обои Arven: следит за settings.json и перезапускает swaybg.
+
+Запускается один раз из автозапуска Wayfire.
+"""
+import fcntl
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "arven"
-PIDFILE = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / f"arven-swaybg-{os.getuid()}.pid"
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
 
 
-def stop_old():
-    """Останавливает только тот swaybg, который запустил Arven."""
-    try:
-        pid = int(PIDFILE.read_text())
-        if Path(f"/proc/{pid}/comm").read_text().strip() == "swaybg":
-            os.kill(pid, signal.SIGTERM)
-    except (OSError, ValueError):
-        pass
+def command_for(desktop):
+    command = ["swaybg", "-c", desktop["background"][:7]]
+    name = desktop.get("wallpaper")
+    if not name:
+        return command
+    image = Path(name).expanduser()
+    if not image.is_absolute():
+        # встроенные обои: с логотипом или чистые
+        folder = ROOT / "wallpapers"
+        if not desktop.get("logo", True):
+            folder = folder / "plain"
+        image = folder / name
+    if image.is_file():
+        return command + ["-i", str(image), "-m", "fill"]
+    print(f"Нет файла обоев: {image}", file=sys.stderr, flush=True)
+    return command
 
 
 def main():
-    desktop = json.loads((CONFIG / "settings.json").read_text(encoding="utf-8"))["desktop"]
+    display = os.environ.get("WAYLAND_DISPLAY")
+    if not display:
+        sys.exit("Нет Wayland-сессии")
     if not shutil.which("swaybg"):
         sys.exit("Не найден swaybg: sudo pacman -S swaybg")
-    command = ["swaybg", "-c", desktop["background"][:7]]
-    name = desktop["wallpaper"]
-    if name:
-        image = Path(name).expanduser()
-        if not image.is_absolute():
-            image = ROOT / "wallpapers" / image
-        if image.is_file():
-            command += ["-i", str(image), "-m", "fill"]
-        else:
-            print(f"Нет файла обоев: {image}", file=sys.stderr)
-    stop_old()
-    process = subprocess.Popen(command, start_new_session=True,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    PIDFILE.write_text(str(process.pid))
+
+    # не больше одного на сессию
+    lock = open(RUNTIME / f"arven-wallpaper-{Path(display).name}.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+
+    socket = RUNTIME / display
+    current, process = None, None
+    while socket.exists():
+        try:
+            settings = json.loads((CONFIG / "settings.json").read_text(encoding="utf-8"))
+            command = command_for(settings["desktop"])
+        except (OSError, ValueError, KeyError):
+            command = current
+        if command and command != current:
+            old = process
+            process = subprocess.Popen(command)
+            current = command
+            if old:
+                time.sleep(0.3)  # новые обои поверх старых, без мигания
+                old.terminate()
+                old.wait()
+        time.sleep(0.5)
+    if process:
+        process.terminate()
 
 
 if __name__ == "__main__":

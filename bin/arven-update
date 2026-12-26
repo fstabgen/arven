@@ -1,24 +1,39 @@
 #!/usr/bin/env bash
-# Скачивает или обновляет Arven с GitHub. Систему не обновляет.
+# Устанавливает или обновляет Arven. Систему не обновляет.
 set -euo pipefail
 
-dir="${ARVEN_DIR:-$HOME/arven}"
+branch="first-stage"
+repo="${XDG_CACHE_HOME:-$HOME/.cache}/arven/repo"
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
 
 command -v git >/dev/null || sudo pacman -S git
 
-if [[ -d $dir/.git ]]; then
-    git -C "$dir" pull --ff-only
+# в кэше лежит только копия с GitHub, её можно смело переписывать
+if [[ -d $repo/.git ]]; then
+    git -C "$repo" fetch -q origin "$branch"
+    git -C "$repo" reset -q --hard FETCH_HEAD
 else
-    git clone -b first-stage https://github.com/fstabgen/arven "$dir"
+    rm -rf "$repo"
+    git clone -q -b "$branch" https://github.com/fstabgen/arven "$repo"
 fi
 
 # ставим только то, чего ещё нет
-mapfile -t packages < "$dir/packages.txt"
+mapfile -t packages < "$repo/packages.txt"
 mapfile -t missing < <(pacman -T "${packages[@]}")
 if ((${#missing[@]})); then
     echo "Не хватает: ${missing[*]}"
     sudo pacman -S "${missing[@]}"
 fi
 
+# сама программа живёт вне кэша, чтобы чистка кэша ничего не сломала
+mkdir -p "$(dirname "$dir")"
+rm -rf "$dir.new" "$dir.old"
+cp -r "$repo" "$dir.new"
+rm -rf "$dir.new/.git"
+[[ -e $dir ]] && mv "$dir" "$dir.old"
+mv "$dir.new" "$dir"
+rm -rf "$dir.old"
+
 "$dir/bin/arven-apply"
-echo "Arven обновлён."
+echo "Arven обновлён: $dir"
+echo "Запуск из TTY: $dir/bin/arven-session"

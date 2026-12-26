@@ -8,14 +8,14 @@
 bash <(curl -fsSL https://raw.githubusercontent.com/fstabgen/arven/first-stage/bin/arven-update)
 ```
 
-Скачивает Arven в `~/arven`, доставляет недостающие пакеты и собирает конфиг. Систему не обновляет.
+Клонирует репозиторий в `~/.cache/arven`, ставит Arven в `~/.local/share/arven`, доставляет недостающие пакеты и собирает конфиг. Систему не обновляет.
 
 ## Запуск
 
 Из свободного TTY (не изнутри Hyprland):
 
 ```bash
-./bin/arven-session
+~/.local/share/arven/bin/arven-session
 ```
 
 Настройки: **Win+I**. Выход: **Ctrl+Alt+Backspace**.
