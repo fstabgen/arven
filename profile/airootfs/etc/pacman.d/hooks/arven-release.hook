@@ -1,0 +1,9 @@
+# remove from airootfs!
+[Trigger]
+Operation = Install
+Type = Package
+Target = filesystem
+
+[Action]
+When = PostTransaction
+Exec = /usr/bin/sed -i -e 's/^NAME=.*/NAME="Arven Linux"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Arven Linux"/' /usr/lib/os-release
