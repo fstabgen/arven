@@ -1,8 +1,12 @@
+//@ pragma Env QT_QUICK_CONTROLS_STYLE = Basic
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
+import "ui"
+import "ui/Style.js" as Style
 
 // Окно настроек Arven. Само файлы не пишет: отдаёт JSON в arven-apply,
 // а тот проверяет значения и только потом сохраняет.
@@ -20,21 +24,21 @@ ShellRoot {
     readonly property var pages: [
         { title: "Внешний вид", fields: [
             { path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
-            { path: "desktop.background", label: "Цвет фона (#RRGGBBAA)" },
+            { path: "desktop.background", label: "Цвет фона", type: "color" },
             { path: "windows.title_height", label: "Высота заголовка", type: "int", from: 16, to: 60 },
             { path: "windows.border_size", label: "Толщина рамки", type: "int", from: 0, to: 12 },
-            { path: "windows.active_color", label: "Цвет активного окна" },
-            { path: "windows.inactive_color", label: "Цвет неактивного окна" },
+            { path: "windows.active_color", label: "Цвет активного окна", type: "color" },
+            { path: "windows.inactive_color", label: "Цвет неактивного окна", type: "color" },
             { path: "windows.font", label: "Шрифт заголовка" },
             { path: "windows.buttons", label: "Кнопки окна" }
         ] },
         { title: "Поведение", fields: [
             { path: "animations.enabled", label: "Анимации", type: "bool" },
-            { path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000 },
+            { path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 },
             { path: "desktop.workspaces", label: "Рабочие столы", type: "int", from: 1, to: 9 },
             { path: "keyboard.layouts", label: "Раскладки" },
             { path: "keyboard.switch", label: "Смена раскладки (xkb)" },
-            { path: "mouse.accel_profile", label: "Ускорение мыши (flat/adaptive)" },
+            { path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
             { path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" }
         ] },
         { title: "Программы", fields: [
@@ -109,36 +113,60 @@ ShellRoot {
 
     FloatingWindow {
         title: "Настройки Arven"
-        implicitWidth: 760
-        implicitHeight: 560
-        color: "#1E222A"
+        implicitWidth: 860
+        implicitHeight: 600
+        color: Style.bg
         onClosed: Qt.quit()
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 16
-            spacing: 16
+            spacing: 0
 
-            ColumnLayout {
+            Rectangle {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 150
-                Repeater {
-                    model: app.pages
-                    Button {
-                        required property var modelData
-                        required property int index
-                        text: modelData.title
-                        highlighted: app.page === index
-                        Layout.fillWidth: true
-                        onClicked: app.page = index
+                Layout.preferredWidth: 200
+                color: Style.side
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 4
+                    Text {
+                        text: "ARVEN"
+                        color: Style.accent
+                        font.pixelSize: 18
+                        font.letterSpacing: 6
+                        Layout.margins: 10
+                        Layout.bottomMargin: 18
                     }
+                    Repeater {
+                        model: app.pages
+                        ArButton {
+                            required property var modelData
+                            required property int index
+                            text: modelData.title
+                            active: app.page === index
+                            implicitHeight: 40
+                            Layout.fillWidth: true
+                            onClicked: app.page = index
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
                 }
-                Item { Layout.fillHeight: true }
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.margins: 20
+                spacing: 14
+
+                Text {
+                    text: app.pages[app.page].title
+                    color: Style.text
+                    font.pixelSize: 24
+                    font.weight: Font.DemiBold
+                }
 
                 ScrollView {
                     id: scroll
@@ -149,24 +177,42 @@ ShellRoot {
 
                     ColumnLayout {
                         width: scroll.availableWidth
-                        spacing: 10
+                        spacing: 8
                         Repeater {
                             model: app.loaded ? app.pages[app.page].fields : []
-                            RowLayout {
+                            Rectangle {
                                 id: row
                                 required property var modelData
+                                readonly property bool tall: modelData.type === "wallpaper" || modelData.type === "lines"
                                 Layout.fillWidth: true
+                                implicitHeight: content.implicitHeight + 20
+                                radius: Style.radius
+                                color: Style.card
 
-                                Label {
-                                    text: row.modelData.label
-                                    color: "#D8DEE9"
-                                    wrapMode: Text.Wrap
-                                    Layout.preferredWidth: 230
-                                }
-                                Loader {
-                                    Layout.fillWidth: true
-                                    property var field: row.modelData
-                                    sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField })[field.type] || textField
+                                GridLayout {
+                                    id: content
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.leftMargin: 16
+                                    anchors.rightMargin: 12
+                                    columns: row.tall ? 1 : 2
+                                    rowSpacing: 10
+
+                                    Text {
+                                        text: row.modelData.label
+                                        color: Style.text
+                                        font.pixelSize: 14
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+                                    Loader {
+                                        property var field: row.modelData
+                                        Layout.fillWidth: row.tall
+                                        Layout.preferredWidth: row.tall ? -1 : (field.type ? implicitWidth : 280)
+                                        Layout.alignment: Qt.AlignRight
+                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField })[field.type] || textField
+                                    }
                                 }
                             }
                         }
@@ -175,14 +221,16 @@ ShellRoot {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Label {
+                    Text {
                         text: app.status
-                        color: "#D8DEE9"
+                        color: Style.muted
+                        font.pixelSize: 13
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
-                    Button {
+                    ArButton {
                         text: "Применить"
+                        primary: true
                         enabled: app.loaded && !saver.running
                         onClicked: app.apply()
                     }
@@ -193,48 +241,130 @@ ShellRoot {
 
     Component {
         id: textField
-        TextField {
+        ArField {
             text: app.read(field.path)
             onTextEdited: app.write(field.path, text)
         }
     }
     Component {
+        id: colorField
+        // Кружок показывает цвет, который сейчас вписан.
+        Row {
+            spacing: 10
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
+                radius: 14
+                // в настройках #RRGGBBAA, а QML ждёт #AARRGGBB
+                color: /^#[0-9a-fA-F]{8}$/.test(input.text) ? "#" + input.text.slice(7) + input.text.slice(1, 7) : "transparent"
+                border.width: 1
+                border.color: Style.muted
+            }
+            ArField {
+                id: input
+                width: 130
+                text: app.read(field.path)
+                onTextEdited: app.write(field.path, text)
+            }
+        }
+    }
+    Component {
         id: intField
-        SpinBox {
+        ArNumber {
             from: field.from
             to: field.to
-            editable: true
+            step: field.step || 1
             value: app.read(field.path)
-            onValueModified: app.write(field.path, value)
+            onEdited: next => app.write(field.path, next)
         }
     }
     Component {
         id: boolField
-        Switch {
+        ArSwitch {
             checked: app.read(field.path)
             onToggled: app.write(field.path, checked)
         }
     }
     Component {
+        id: choiceField
+        Row {
+            id: choice
+            property string current: app.read(field.path)
+            spacing: 4
+            Repeater {
+                model: field.options
+                ArButton {
+                    required property string modelData
+                    text: modelData
+                    primary: choice.current === modelData
+                    onClicked: {
+                        choice.current = modelData
+                        app.write(field.path, modelData)
+                    }
+                }
+            }
+        }
+    }
+    Component {
         id: linesField
-        TextArea {
+        ArArea {
             text: app.read(field.path).join("\n")
             onTextChanged: app.write(field.path, text.split("\n").filter(line => line.trim()))
         }
     }
     Component {
         id: wallpaperField
-        // Можно выбрать встроенные обои или вписать полный путь к своим.
-        ComboBox {
-            editable: true
-            model: ["dusk.png", "hills.png", "paper.png"]
-            Component.onCompleted: {
-                const current = app.read(field.path)
-                currentIndex = model.indexOf(current)
-                editText = current
+        // Встроенные обои картинками, свои по полному пути.
+        ColumnLayout {
+            id: picker
+            property string current: app.read(field.path)
+            spacing: 10
+
+            function choose(name) {
+                current = name
+                app.write(field.path, name)
             }
-            onEditTextChanged: if (activeFocus || pressed) app.write(field.path, editText)
-            onActivated: app.write(field.path, currentText)
+
+            RowLayout {
+                spacing: 10
+                Repeater {
+                    model: ["dusk.png", "hills.png", "paper.png"]
+                    Rectangle {
+                        id: thumb
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: width * 9 / 16
+                        color: "transparent"
+                        radius: Style.radius
+                        border.width: 2
+                        border.color: picker.current === modelData ? Style.accent : "transparent"
+                        ClippingRectangle {
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            radius: Style.radius - 4
+                            color: "transparent"
+                            Image {
+                                anchors.fill: parent
+                                source: "file://" + app.root + "/wallpapers/" + thumb.modelData
+                                sourceSize.width: 400
+                                fillMode: Image.PreserveAspectCrop
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: picker.choose(thumb.modelData)
+                        }
+                    }
+                }
+            }
+            ArField {
+                Layout.fillWidth: true
+                placeholderText: "Свои обои: полный путь к картинке"
+                text: picker.current.startsWith("/") || picker.current.startsWith("~") ? picker.current : ""
+                onTextEdited: picker.choose(text)
+            }
         }
     }
 }
