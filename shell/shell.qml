@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Фоновая служба Arven: панель и скриншоты.
+// Фоновая служба Arven: панель, «Пуск», скриншоты и переходы.
 ShellRoot {
     id: app
 
@@ -50,6 +50,26 @@ ShellRoot {
         id: launcher
         shell: app
         onScreenshot: screenshot.open()
+        onSession: name => curtain.run(name)
+    }
+
+    Curtain { id: curtain; shell: app }
+
+    Variants {
+        model: app.settings ? Quickshell.screens : []
+        Switcher {
+            required property var modelData
+            screenInfo: modelData
+            shell: app
+        }
+    }
+
+    // Меняет копию настроек и отдаёт её arven-apply: тот проверит и сохранит.
+    function save(change) {
+        const next = JSON.parse(JSON.stringify(app.settings))
+        change(next)
+        app.settings = next
+        Quickshell.execDetached([app.root + "/bin/arven-apply", "--save", JSON.stringify(next)])
     }
 
     function openLauncher() {
@@ -61,6 +81,7 @@ ShellRoot {
     IpcHandler {
         target: "launcher"
         function toggle(): void { launcher.toggle() }
+        function terminal(): void { launcher.terminalKey() }
     }
 
     IpcHandler {

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "keyboard": {
     "layouts": "us,ru",
     "switch": "grp:win_space_toggle"
@@ -14,13 +14,17 @@
     "buttons": "minimize maximize close",
     "active_color": "#2E3440FF",
     "inactive_color": "#4C566AFF",
-    "font": "JetBrains Mono"
+    "font": "JetBrains Mono",
+    "rounded": true,
+    "corner_radius": 10,
+    "shadow": true
   },
   "desktop": {
     "background": "#1E222AFF",
     "workspaces": 9,
     "wallpaper": "dusk.png",
-    "logo": true
+    "logo": true,
+    "switcher": true
   },
   "animations": {
     "enabled": true,
@@ -47,10 +51,44 @@
   },
   "autostart": [],
   "panel": {
+    "mode": "solid",
     "position": "bottom",
     "height": 40,
-    "left": "launcher workspaces windows",
+    "left": "launcher dock windows",
     "center": "",
-    "right": "tray clock"
+    "right": "tray clock",
+    "pinned": [
+      "kitty",
+      "firefox"
+    ]
+  },
+  "launcher": {
+    "city": "",
+    "face": "",
+    "media": true,
+    "tiles": [
+      {
+        "type": "clock"
+      },
+      {
+        "type": "weather"
+      },
+      {
+        "type": "folder",
+        "path": "~"
+      },
+      {
+        "type": "folder",
+        "path": "~/Downloads"
+      },
+      {
+        "type": "app",
+        "id": "firefox"
+      },
+      {
+        "type": "app",
+        "id": "kitty"
+      }
+    ]
   }
 }

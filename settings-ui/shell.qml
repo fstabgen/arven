@@ -26,6 +26,9 @@ ShellRoot {
             { path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
             { path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },
             { path: "desktop.background", label: "Цвет фона", type: "color" },
+            { path: "windows.rounded", label: "Скруглённые углы окон", type: "bool" },
+            { path: "windows.corner_radius", label: "Радиус скругления", type: "int", from: 0, to: 20 },
+            { path: "windows.shadow", label: "Тень окон (вместе со скруглением)", type: "bool" },
             { path: "windows.title_height", label: "Высота заголовка", type: "int", from: 16, to: 60 },
             { path: "windows.border_size", label: "Толщина рамки", type: "int", from: 0, to: 12 },
             { path: "windows.active_color", label: "Цвет активного окна", type: "color" },
@@ -34,13 +37,20 @@ ShellRoot {
             { path: "windows.buttons", label: "Кнопки окна" }
         ] },
         { title: "Панель", fields: [
+            { path: "panel.mode", label: "Вид: сплошная, по центру, островами", type: "choice", options: ["solid", "center", "islands"] },
             { path: "panel.position", label: "Положение", type: "choice", options: ["bottom", "top"] },
             { path: "panel.height", label: "Высота", type: "int", from: 32, to: 64, step: 2 },
             { path: "panel.left", label: "Виджеты слева" },
             { path: "panel.center", label: "Виджеты по центру" },
-            { path: "panel.right", label: "Виджеты справа (launcher workspaces windows clock tray volume battery settings power)" }
+            { path: "panel.right", label: "Виджеты справа (launcher dock windows workspaces clock tray volume battery settings power)" }
+        ] },
+        { title: "Пуск", fields: [
+            { path: "launcher.city", label: "Город для погоды" },
+            { path: "launcher.media", label: "Плитка «что играет» с cava", type: "bool" },
+            { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" }
         ] },
         { title: "Поведение", fields: [
+            { path: "desktop.switcher", label: "Затемнение и столы при переходе", type: "bool" },
             { path: "animations.enabled", label: "Анимации", type: "bool" },
             { path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 },
             { path: "desktop.workspaces", label: "Рабочие столы", type: "int", from: 1, to: 9 },

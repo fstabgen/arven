@@ -19,3 +19,12 @@ upower
 xdg-desktop-portal
 xdg-desktop-portal-wlr
 xdg-desktop-portal-gtk
+cava
+meson
+ninja
+gcc
+pkgconf
+glm
+gtk4
+xdg-utils
+nano

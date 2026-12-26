@@ -33,9 +33,29 @@ def receive(stream):
     return json.loads(stream.read(struct.unpack("=I", header)[0]))
 
 
+def views(output):
+    """Окна экрана по столам. Отдельное соединение, чтобы не смешать ответ с событиями."""
+    stream = connect()
+    send(stream, "window-rules/list-views")
+    area, current = output["geometry"], output["workspace"]["x"]
+    found = []
+    for view in receive(stream):
+        if view.get("output-id") != output["id"] or view.get("role") != "toplevel" \
+                or not view.get("mapped") or view.get("minimized"):
+            continue
+        g = view["geometry"]
+        # координаты окна считаются от текущего стола
+        shift = int((g["x"] + g["width"] / 2) // area["width"])
+        found.append({"app": view.get("app-id", ""), "space": current + shift,
+                      "x": (g["x"] - shift * area["width"]) / area["width"], "y": g["y"] / area["height"],
+                      "w": g["width"] / area["width"], "h": g["height"] / area["height"]})
+    stream.close()
+    return found
+
+
 def report(output):
     space = output["workspace"]
-    print(json.dumps({"id": output["id"], "name": output["name"],
+    print(json.dumps({"id": output["id"], "name": output["name"], "windows": views(output),
                       "current": space["x"], "count": space["grid_width"]}), flush=True)
 
 

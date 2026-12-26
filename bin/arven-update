@@ -34,6 +34,24 @@ rm -rf "$dir.new/.git"
 mv "$dir.new" "$dir"
 rm -rf "$dir.old"
 
+# скругление окон: плагин pixdecor (MIT), собирается под установленный Wayfire
+pixdecor_commit="bbe05b4"
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+stamp="$data/wayfire/arven-pixdecor"
+version="$(wayfire --version)"
+if [[ ! -f $stamp || $(<"$stamp") != "$version" ]]; then
+    source="${XDG_CACHE_HOME:-$HOME/.cache}/arven/pixdecor"
+    rm -f "$stamp"
+    if { [[ -d $source/.git ]] || git clone -q https://github.com/soreau/pixdecor "$source"; } &&
+        git -C "$source" checkout -q "$pixdecor_commit" &&
+        wayfire-plugin install "$source"; then
+        mkdir -p "${stamp%/*}"
+        echo "$version" >"$stamp"
+    else
+        echo "Скругления собрать не удалось: окна останутся с обычными заголовками."
+    fi
+fi
+
 "$dir/bin/arven-apply"
 echo "Arven обновлён: $dir"
 echo "Запуск из TTY: $dir/bin/arven-session"

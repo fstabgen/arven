@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Свои команды для оболочки «Пуска»: исполняемые файлы в ~/.config/arven/commands.
+
+arven-commands list          JSON со списком
+arven-commands new ИМЯ       создать из заготовки (.sh, .js, .py) и открыть в редакторе
+"""
+import json
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+
+FOLDER = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "arven" / "commands"
+
+TEMPLATES = {
+    "sh": '#!/usr/bin/env bash\n# arven: что делает команда\n# arven-terminal\necho "Привет из {name}: $*"\n',
+    "js": '#!/usr/bin/env node\n// arven: что делает команда\n// arven-terminal\nconsole.log("Привет из {name}:", process.argv.slice(2).join(" "))\n',
+    "py": '#!/usr/bin/env python3\n# arven: что делает команда\n# arven-terminal\nimport sys\nprint("Привет из {name}:", *sys.argv[1:])\n',
+}
+
+
+def listing():
+    found = []
+    for path in sorted(FOLDER.glob("*")) if FOLDER.is_dir() else []:
+        if not path.is_file() or not os.access(path, os.X_OK):
+            continue
+        head = path.read_bytes()[:600].decode("utf-8", "replace")
+        hint = re.search(r"^(?:#|//) arven: (.*)$", head, re.M)
+        found.append({"name": path.stem, "path": str(path), "hint": hint.group(1) if hint else "",
+                      "terminal": bool(re.search(r"^(?:#|//) arven-terminal", head, re.M))})
+    return found
+
+
+def create(name):
+    if not re.fullmatch(r"[A-Za-z0-9_-]+(\.(sh|js|py))?", name):
+        sys.exit("Имя: латиница, цифры, - и _; расширение .sh, .js или .py")
+    stem, _, kind = name.partition(".")
+    path = FOLDER / f"{stem}.{kind or 'sh'}"
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_text(TEMPLATES[kind or "sh"].replace("{name}", stem), encoding="utf-8")
+        path.chmod(0o755)
+    editor = shlex.split(os.environ.get("EDITOR") or "nano")
+    os.execvp(editor[0], editor + [str(path)])
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["list"]:
+        print(json.dumps(listing(), ensure_ascii=False))
+    elif len(sys.argv) == 3 and sys.argv[1] == "new":
+        create(sys.argv[2])
+    else:
+        sys.exit(__doc__)
