@@ -422,6 +422,8 @@ def lerp(a, b, k):
 class UI:
     """Серое окно с плавными переходами."""
 
+    title = "Подключение к интернету"
+
     def open(self):
         self.fd = sys.stdin.fileno()
         self.old = termios.tcgetattr(self.fd)
@@ -459,7 +461,7 @@ class UI:
         for y in range(wy+1, wy+wh-1):
             g.put(wx, y, "│", LINE)
             g.put(wx+ww-1, y, "│", LINE)
-        g.put(wx+2, wy, " Подключение к интернету ", WHITE)
+        g.put(wx+2, wy, " %s " % self.title, WHITE)
         x, y, w = wx+4, wy+2, ww-8
         for line in textwrap.wrap(text, w):
             g.put(x, y, line, HEAD)
@@ -524,8 +526,8 @@ class UI:
                        "down" if c == "\t" else c)
         return out
 
-    def menu(self, page, text, items, error=""):
-        sel = 0
+    def menu(self, page, text, items, error="", sel=0, esc=False):
+        """Номер пункта; с esc=True клавиша Esc возвращает None."""
         while True:
             self.draw(page, text, items, sel, error=error)
             for k in self.keys():
@@ -533,6 +535,8 @@ class UI:
                     sel = (sel + (1 if k == "down" else -1)) % len(items)
                 elif k == "enter":
                     return sel
+                elif k == "esc" and esc:
+                    return None
 
     def ask(self, page, text, secret=False):
         """Строка ввода; None — Esc."""
