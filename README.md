@@ -5,7 +5,7 @@
 ## Установка и обновление
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/fstabgen/arven/first-stage/bin/arven-update)
+bash <(curl -fsSL https://raw.githubusercontent.com/fstabgen/arven/main/bin/arven-update)
 ```
 
 Клонирует репозиторий в `~/.cache/arven`, ставит Arven в `~/.local/share/arven`, доставляет недостающие пакеты и собирает конфиг. Систему не обновляет.
