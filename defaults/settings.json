@@ -1,0 +1,45 @@
+{
+  "keyboard": {
+    "layouts": "us,ru",
+    "switch": "grp:win_space_toggle"
+  },
+  "mouse": {
+    "accel_profile": "flat",
+    "natural_scroll_touchpad": true
+  },
+  "windows": {
+    "title_height": 28,
+    "border_size": 2,
+    "buttons": "maximize close",
+    "active_color": "#2E3440FF",
+    "inactive_color": "#4C566AFF",
+    "font": "JetBrains Mono"
+  },
+  "desktop": {
+    "background": "#1E222AFF",
+    "workspaces": 9,
+    "wallpaper": "dusk.png"
+  },
+  "animations": {
+    "enabled": true,
+    "duration_ms": 150
+  },
+  "apps": {
+    "terminal": "kitty --single-instance",
+    "launcher": "fuzzel",
+    "browser": "firefox",
+    "lock": "swaylock -f -c 1E222A",
+    "settings": ""
+  },
+  "keys": {
+    "terminal": "<super> KEY_Q",
+    "launcher": "<super> KEY_D",
+    "browser": "<super> KEY_F",
+    "lock": "<super> KEY_L",
+    "close": "<super> KEY_C | <alt> KEY_F4",
+    "fullscreen": "<super> KEY_P",
+    "minimize": "none",
+    "settings": "<super> KEY_I"
+  },
+  "autostart": []
+}
