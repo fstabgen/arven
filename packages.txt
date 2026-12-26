@@ -13,3 +13,7 @@ slurp
 wl-clipboard
 ttf-jetbrains-mono
 python
+imagemagick
+satty
+qt6-svg
+upower

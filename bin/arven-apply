@@ -39,7 +39,7 @@ def build(s):
     ms = f"{int(anim['duration_ms']) if anim['enabled'] else 0}ms"
     kind = lambda name: name if anim["enabled"] else "none"
 
-    plugins = ["autostart", "command", "decoration", "move", "resize", "place", "grid",
+    plugins = ["ipc", "ipc-rules", "autostart", "command", "decoration", "move", "resize", "place", "grid",
                "vswitch", "vswipe", "wm-actions", "fast-switcher", "animate",
                "foreign-toplevel", "gtk-shell", "session-lock", "shortcuts-inhibit",
                "wayfire-shell", "window-rules", "idle"]
@@ -116,6 +116,8 @@ def build(s):
         "light_down": ("repeatable_binding", "KEY_BRIGHTNESSDOWN", "brightnessctl set 5%-"),
         "play": ("binding", "KEY_PLAYPAUSE | <super> <shift> KEY_SPACE", "playerctl play-pause"),
     }
+    if s["panel"]["position"] not in ("top", "bottom"):
+        sys.exit("panel.position: top или bottom")
     shot = shlex.quote(str(ROOT / "bin" / "arven-shot"))
     fixed["shot_area"] = ("binding", one_line(keys["screenshot"]), one_line(shot))
     fixed["shot_full"] = ("binding", one_line(keys["screenshot_full"]), one_line(shot + " full"))
@@ -129,6 +131,7 @@ def build(s):
         "env": "dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP",
     }
     auto["wallpaper"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-wallpaper")))
+    auto["shell"] = one_line("quickshell -p " + shlex.quote(str(ROOT / "shell")))
     for i, cmd in enumerate(s["autostart"]):
         auto[f"user_{i}"] = one_line(cmd)
     sections["autostart"] = auto
@@ -168,6 +171,12 @@ def main():
             user = json.loads(path.read_text(encoding="utf-8"))
         else:
             user = {}
+        # настройки с времён без панели: вернуть кнопку «свернуть»
+        if not save and user and "panel" not in user:
+            if user.get("windows", {}).get("buttons") == "maximize close":
+                del user["windows"]["buttons"]
+            if user.get("keys", {}).get("minimize") == "none":
+                del user["keys"]["minimize"]
         settings = merge(defaults, user)
         text = build(settings)
     except (json.JSONDecodeError, KeyError, ValueError, TypeError) as error:

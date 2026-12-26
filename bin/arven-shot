@@ -1,17 +1,45 @@
 #!/usr/bin/env bash
-# Скриншот в ~/Pictures/Screenshots и в буфер обмена.
-# arven-shot        выделить область
-# arven-shot full   весь экран
+# Скриншоты Arven.
+# arven-shot                      окно выделения (служба в панели)
+# arven-shot full                 весь экран сразу
+# дальше для самой службы:
+# arven-shot grab ЭКРАНЫ...       заморозить экраны во временную папку
+# arven-shot crop ФАЙЛ ГЕОМЕТРИЯ save|edit
 set -euo pipefail
 
 folder="$HOME/Pictures/Screenshots"
-mkdir -p "$folder"
-file="$folder/$(date +%F_%H-%M-%S).png"
+temp="${XDG_RUNTIME_DIR:-/tmp}/arven-shot"
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+new_file() { mkdir -p "$folder"; echo "$folder/$(date +%F_%H-%M-%S).png"; }
 
-if [[ ${1:-} == full ]]; then
-    grim "$file"
-else
-    area=$(slurp) || exit 0    # Esc отменяет
-    grim -g "$area" "$file"
-fi
-wl-copy --type image/png < "$file"
+case "${1:-}" in
+    full)
+        file=$(new_file)
+        grim "$file"
+        wl-copy --type image/png < "$file"
+        ;;
+    grab)
+        mkdir -p -m 700 "$temp"
+        shift
+        for output in "$@"; do grim -o "$output" "$temp/$output.png"; done
+        ;;
+    crop)
+        file=$(new_file)
+        magick "$2" -crop "$3" +repage "$file"
+        if [[ $4 == edit ]]; then
+            wl-copy --type image/png < "$file"
+            satty --filename "$file" --output-filename "$file" --copy-command wl-copy
+        else
+            wl-copy --type image/png < "$file"
+        fi
+        ;;
+    *)
+        # если служба не запущена, выделяем через slurp
+        if ! quickshell ipc -p "$root/shell" call screenshot open >/dev/null 2>&1; then
+            area=$(slurp) || exit 0
+            file=$(new_file)
+            grim -g "$area" "$file"
+            wl-copy --type image/png < "$file"
+        fi
+        ;;
+esac
