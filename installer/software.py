@@ -111,8 +111,10 @@ DETAILS = {
         "лёгкий клиент прокси в терминале: VLESS, VMess, Trojan, WireGuard и другие, подписки.",
     "WireGuard":
         "утилиты wg и wg-quick для своих VPN-конфигов.",
+    "Nautilus":
+        "файловый менеджер из GNOME. без него или Thunar файлы придётся смотреть только в терминале.",
     "Thunar":
-        "простой и быстрый файловый менеджер. без него файлы придётся смотреть только в терминале.",
+        "простой и быстрый файловый менеджер, легче Nautilus.",
     "архиватор":
         "открывает и создаёт архивы zip, 7z, tar.",
     "btop":
@@ -201,7 +203,8 @@ SOFTWARE = (
     _s("VPN", "JustRay", "justray-bin", "VPN-клиент в терминале", "aur"),
     _s("VPN", "WireGuard", "wireguard-tools", "утилиты WireGuard"),
 
-    _s("система", "Thunar", "thunar gvfs thunar-archive-plugin", "файловый менеджер", default=True),
+    _s("система", "Nautilus", "nautilus gvfs", "файловый менеджер", default=True),
+    _s("система", "Thunar", "thunar gvfs thunar-archive-plugin", "файловый менеджер полегче"),
     _s("система", "архиватор", "file-roller unzip 7zip", "zip, 7z и другие", default=True),
     _s("система", "btop", "btop", "монитор процессов", default=True),
     _s("система", "fastfetch", "fastfetch", "сведения о системе"),
