@@ -2,7 +2,8 @@
 // Плитки «Пуска»: раскладка по сетке, перетаскивание и группы. Порядок в списке = порядок на экране.
 
 function size(tile) {
-    return tile.type === "clock" || tile.type === "weather" ? [2, 2] : [1, 1];
+    if (tile.type === "matrix") return [2, 1];
+    return ["clock", "weather", "system", "calendar"].indexOf(tile.type) >= 0 ? [2, 2] : [1, 1];
 }
 
 // Каждая плитка встаёт на первое свободное место.

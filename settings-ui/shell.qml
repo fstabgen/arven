@@ -48,7 +48,8 @@ ShellRoot {
         { title: "Пуск", fields: [
             { path: "launcher.city", label: "Город для погоды" },
             { path: "launcher.media", label: "Плитка «что играет» с cava", type: "bool" },
-            { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" }
+            { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" },
+            { path: "launcher.tiles", label: "Виджеты (порядок меняется перетаскиванием прямо в «Пуске»)", type: "widgets" }
         ] },
         { title: "Поведение", fields: [
             { path: "desktop.welcome", label: "Приветствие при следующем входе", type: "bool" },
@@ -217,7 +218,7 @@ ShellRoot {
                             Rectangle {
                                 id: row
                                 required property var modelData
-                                readonly property bool tall: modelData.type === "wallpaper" || modelData.type === "lines"
+                                readonly property bool tall: ["wallpaper", "lines", "widgets"].indexOf(modelData.type) >= 0
                                 Layout.fillWidth: true
                                 implicitHeight: content.implicitHeight + 20
                                 radius: Style.radius
@@ -245,7 +246,7 @@ ShellRoot {
                                         Layout.fillWidth: row.tall
                                         Layout.preferredWidth: row.tall ? -1 : (field.type ? implicitWidth : 280)
                                         Layout.alignment: Qt.AlignRight
-                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField })[field.type] || textField
+                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, widgets: widgetsField })[field.type] || textField
                                     }
                                 }
                             }
@@ -283,6 +284,33 @@ ShellRoot {
         }
     }
 
+    Component {
+        id: widgetsField
+        GridLayout {
+            id: widgets
+            columns: 2
+            columnSpacing: 24
+            readonly property var names: ({ clock: "Часы", weather: "Погода", system: "RAM, CPU, температура",
+                calendar: "Календарь", matrix: "Матрица 0 и 1", server: "Серверный режим", wifi: "Wi-Fi",
+                bluetooth: "Bluetooth", disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка" })
+            Repeater {
+                model: Object.keys(widgets.names)
+                RowLayout {
+                    id: item
+                    required property string modelData
+                    Layout.fillWidth: true
+                    Text { text: widgets.names[item.modelData]; color: Style.text; font.pixelSize: 13; Layout.fillWidth: true }
+                    ArSwitch {
+                        checked: app.read(field.path).some(tile => tile.type === item.modelData)
+                        onToggled: {
+                            const rest = app.read(field.path).filter(tile => tile.type !== item.modelData)
+                            app.write(field.path, checked ? rest.concat([{ type: item.modelData }]) : rest)
+                        }
+                    }
+                }
+            }
+        }
+    }
     Component {
         id: textField
         ArField {

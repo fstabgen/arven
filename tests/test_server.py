@@ -25,6 +25,14 @@ class Stats(unittest.TestCase):
         (root / "hwmon" / "hwmon0" / "temp1_input").write_text("47000\n")
         self.assertEqual(server.temperature(root), 47.0)
 
+    def test_widgets(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        self.assertIsNone(server.battery(root))
+        (root / "power_supply" / "BAT0").mkdir(parents=True)
+        (root / "power_supply" / "BAT0" / "capacity").write_text("76\n")
+        self.assertEqual(server.battery(root), 76)
+        self.assertEqual(server.wifi_name("no:a\nyes:дом\\:5G\n"), "дом:5G")
+
 
 if __name__ == "__main__":
     unittest.main()

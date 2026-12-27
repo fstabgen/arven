@@ -200,7 +200,9 @@ org.freedesktop.impl.portal.Screenshot=wlr
 
 
 def check_tiles(tiles):
-    needed = {"clock": (), "weather": (), "app": ("id",), "folder": ("path",), "group": ("name", "items")}
+    needed = {"clock": (), "weather": (), "app": ("id",), "folder": ("path",), "group": ("name", "items"),
+              **dict.fromkeys(("system", "matrix", "calendar", "server", "wifi", "bluetooth",
+                               "disk", "battery", "screenshot", "lock"), ())}
     for tile in tiles:
         if tile["type"] not in needed or any(key not in tile for key in needed[tile["type"]]):
             raise ValueError(f"неверная плитка: {tile}")

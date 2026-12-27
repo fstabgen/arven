@@ -2,15 +2,18 @@
 """Серверный режим: всё лишнее от Arven выключено, программы продолжают работать.
 
 arven-server           включить или выключить (Win+Del)
+arven-server stats     цифры для виджетов «Пуска» строками JSON (можно добавить wifi, bluetooth)
 arven-server monitor   экран с памятью, процессором и температурой (внутри режима)
 
 Del гасит и включает экран. Пока режим включён, компьютер не засыпает,
 в том числе при закрытой крышке ноутбука.
 """
 import fcntl
+import json
 import os
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -56,6 +59,55 @@ def temperature(sys_root=Path("/sys/class")):
         except (OSError, ValueError):
             continue
     return None
+
+
+def output(*argv):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=3, check=False,
+                              env=dict(os.environ, LC_ALL="C.UTF-8")).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def battery(sys_root=Path("/sys/class")):
+    for path in sorted(sys_root.glob("power_supply/BAT*/capacity")):
+        try:
+            return int(path.read_text())
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def wifi_name(text):
+    """Имя подключённой сети из `nmcli -t -f ACTIVE,SSID device wifi list`."""
+    for line in text.splitlines():
+        if line.startswith("yes:"):
+            return line[4:].replace("\\:", ":").replace("\\\\", "\\")
+    return ""
+
+
+def stats(wanted):
+    before = cpu_times(Path("/proc/stat").read_text())
+    while True:
+        time.sleep(0.3 if "first" not in wanted else 2)
+        wanted.add("first")
+        now = cpu_times(Path("/proc/stat").read_text())
+        used, total = memory(Path("/proc/meminfo").read_text())
+        disk = shutil.disk_usage("/")
+        found = {"ram": 100 * used / total, "ram_text": "%.1f / %.1f ГиБ" % (used / 2**30, total / 2**30),
+                 "cpu": load(before, now), "temp": temperature(), "battery": battery(),
+                 "disk": 100 * disk.used / disk.total, "disk_text": "своб. %.0f ГиБ" % (disk.free / 2**30)}
+        before = now
+        if "wifi" in wanted:
+            found["wifi_on"] = output("nmcli", "radio", "wifi").strip() == "enabled"
+            found["wifi"] = wifi_name(output("nmcli", "-t", "-f", "ACTIVE,SSID", "device", "wifi", "list",
+                                             "--rescan", "no"))
+        if "bluetooth" in wanted:
+            found["bt_on"] = "Powered: yes" in output("bluetoothctl", "show")
+        try:
+            print(json.dumps(found), flush=True)
+        except BrokenPipeError:
+            return
 
 
 def screen(on):
@@ -149,7 +201,9 @@ def toggle():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["monitor"]:
+    if sys.argv[1:2] == ["stats"]:
+        stats(set(sys.argv[2:]))
+    elif sys.argv[1:] == ["monitor"]:
         monitor()
     elif sys.argv[1:] in ([], ["toggle"]):
         toggle()

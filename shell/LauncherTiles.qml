@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import "ui"
 import "ui/Style.js" as Style
@@ -22,6 +23,19 @@ Item {
 
     implicitWidth: columns * step - gap
 
+    readonly property var widgets: ["system", "matrix", "calendar", "server", "wifi", "bluetooth",
+                                    "disk", "battery", "screenshot", "lock"]
+    property var stats: ({ battery: null, temp: null })
+    function has(type) { return tiles.some(tile => tile.type === type) }
+
+    // цифры собираются, только пока «Пуск» открыт и есть кому их показать
+    Process {
+        running: root.service.active && ["system", "wifi", "bluetooth", "disk", "battery"].some(type => root.has(type))
+        command: [root.shell.root + "/bin/arven-server", "stats"]
+            .concat(["wifi", "bluetooth"].filter(type => root.has(type)))
+        stdout: SplitParser { onRead: line => root.stats = JSON.parse(line) }
+    }
+
     onTilesChanged: { menuFor = -1; groupOpen = -1 }
 
     function save(next) { shell.save(settings => settings.launcher.tiles = next) }
@@ -36,6 +50,18 @@ Item {
         if (tile.type === "app") service.launch(entryFor(tile.id))
         else if (tile.type === "group") groupOpen = index
         else if (tile.type === "folder") service.openFolder(tile.path)
+        else if (tile.type === "wifi") Quickshell.execDetached(["nmcli", "radio", "wifi", stats.wifi_on ? "off" : "on"])
+        else if (tile.type === "bluetooth") Quickshell.execDetached(["bluetoothctl", "power", stats.bt_on ? "off" : "on"])
+        else if (tile.type === "server") {
+            service.active = false
+            Quickshell.execDetached([shell.root + "/bin/arven-server"])
+        } else if (tile.type === "screenshot") {
+            service.active = false
+            service.screenshot()
+        } else if (tile.type === "lock") {
+            service.active = false
+            Quickshell.execDetached(["sh", "-c", shell.settings.apps.lock])
+        }
     }
 
     Flickable {
@@ -77,7 +103,7 @@ Item {
                     Loader {
                         anchors.fill: parent
                         property var tileData: tile.modelData
-                        sourceComponent: ({ clock: clockTile, weather: weatherTile, app: appTile,
+                        sourceComponent: root.widgets.indexOf(tile.modelData.type) >= 0 ? widgetTile : ({ clock: clockTile, weather: weatherTile, app: appTile,
                                             group: groupTile, folder: folderTile })[tile.modelData.type]
                     }
 
@@ -158,6 +184,14 @@ Item {
         }
     }
 
+    Component {
+        id: widgetTile
+        Widget {
+            kind: tileData.type
+            stats: root.stats
+            running: root.service.active
+        }
+    }
     Component {
         id: clockTile
         Item {
