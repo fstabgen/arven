@@ -234,15 +234,22 @@ VT = os.environ.get("TERM") == "linux"
 PALETTE = [10, 18, 40, 80, 115, 190, 215, 235, 55, 68, 95, 135, 160, 205, 225, 245]
 
 
+# Цветной текст ("rrggbb") нужен только установщику. Он перечисляет здесь до восьми цветов,
+# и в консоли они занимают номера 8–15; серые тогда берутся из первых восьми.
+COLORS = []
+
+
 def sgr(fg, bg):
     if VT:
-        f = min(range(16), key=lambda i: abs(PALETTE[i] - fg))
+        shades = 8 if COLORS else 16
+        f = 8 + COLORS.index(fg) if isinstance(fg, str) else min(range(shades), key=lambda i: abs(PALETTE[i] - fg))
         b = min(range(8), key=lambda i: abs(PALETTE[i] - bg))
         return "\033[0;%d;%dm" % (30+f if f < 8 else 82+f, 40+b)
-    return "\033[38;2;%d;%d;%d;48;2;%d;%d;%dm" % ((fg,)*3 + (bg,)*3)
+    rgb = tuple(bytes.fromhex(fg)) if isinstance(fg, str) else (fg,)*3
+    return "\033[38;2;%d;%d;%d;48;2;%d;%d;%dm" % (rgb + (bg,)*3)
 
 
-SAFE = str.maketrans("╭╮╰╯▸✓▌░·—…", "┌┐└┘>+_-.-.")
+SAFE = str.maketrans("╭╮╰╯▸✓▌·—…→←↑↓‹›", "┌┐└┘>+_.-.><^v<>")
 
 
 class Grid:
@@ -422,12 +429,15 @@ def lerp(a, b, k):
 class UI:
     """серое окно с плавными переходами."""
 
+    title = "подключение к интернету"
+
     def open(self):
         self.fd = sys.stdin.fileno()
         self.old = termios.tcgetattr(self.fd)
         tty.setcbreak(self.fd)
         if VT:
             sys.stdout.write("".join("\033]P%X%02x%02x%02x" % (i, v, v, v) for i, v in enumerate(PALETTE)))
+            sys.stdout.write("".join("\033]P%X%s" % (8 + i, c) for i, c in enumerate(COLORS)))
         sys.stdout.write("\033[?1049h\033[?25l\033[0m\033[2J")
         self.last = self.source = self.page = self.size = None
         self.changed = 0.0
@@ -437,7 +447,8 @@ class UI:
         sys.stdout.write("\033[0m\033[?25h\033[?1049l" + ("\033]R\033[2J\033[H" if VT else ""))
         sys.stdout.flush()
 
-    def draw(self, page, text, items=(), sel=0, field=None, error=""):
+    def frame(self, page, width=70, height=18, note=""):
+        """Пустой экран с логотипом и окном. Возвращает холст и место окна."""
         now = time.monotonic()
         size = tuple(shutil.get_terminal_size())
         if size != self.size:
@@ -447,9 +458,9 @@ class UI:
             self.page, self.changed, self.source = page, now, self.last
         cols, rows = size
         g = Grid(cols, rows)
-        ww, wh = min(70, cols-2), min(18, rows-1)
         big = rows >= 29 and cols >= 76
-        wx, wy = (cols-ww)//2, 10 if big else max(1, (rows-wh)//2)
+        ww, wh = min(width, cols-2), min(height, rows-11 if big else rows-1)
+        wx, wy = (cols-ww)//2, 10 if big else max(0, (rows-wh)//2)
         if big:
             logo(g, cols)
         for y in range(wy, wy+wh):
@@ -459,7 +470,14 @@ class UI:
         for y in range(wy+1, wy+wh-1):
             g.put(wx, y, "│", LINE)
             g.put(wx+ww-1, y, "│", LINE)
-        g.put(wx+2, wy, " подключение к интернету ", WHITE)
+        g.put(wx+2, wy, " %s " % self.title, WHITE)
+        if note:
+            g.put(wx+ww-len(note)-4, wy, " %s " % note, DIM)
+        return g, wx, wy, ww, wh
+
+    def draw(self, page, text, items=(), sel=0, field=None, error=""):
+        now = time.monotonic()
+        g, wx, wy, ww, wh = self.frame(page)
         x, y, w = wx+4, wy+2, ww-8
         for line in textwrap.wrap(text, w):
             g.put(x, y, line, HEAD)
@@ -479,14 +497,22 @@ class UI:
         for j, line in enumerate(textwrap.wrap(error, w)[:2]):
             g.put(x, wy+wh-3+j, line, WHITE)
 
-        p = (now - self.changed) / .45
+        self.flush(g)
+
+    def flush(self, g):
+        """Плавный переход между экранами и вывод только изменившихся строк."""
+        cols, rows = g.w, g.h
+        p = (time.monotonic() - self.changed) / .45
         if p < 1 and self.source:
-            for yy in range(wy, wy+wh):
+            # логотип над окном не перерисовываем, чтобы он не мигал
+            for yy in range(10 if rows >= 29 and cols >= 76 else 0, rows):
                 for xx in range(cols):
                     a, b = self.source[yy][xx], g.c[yy][xx]
                     if a == b and a[0] in " ╭╮╰╯─│":
                         continue
-                    if p < .4:
+                    if isinstance(a[1], str) or isinstance(b[1], str):
+                        g.c[yy][xx] = a if p < .4 else b
+                    elif p < .4:
                         g.c[yy][xx] = (a[0], lerp(a[1], a[2], ease(p/.4)), a[2])
                     else:
                         k = ease((p-.4)/.6)
@@ -500,7 +526,7 @@ class UI:
             color = None
             for ch, fg, bg in (row[:-1] if yy == rows-1 else row):
                 if VT:
-                    if ch == "█":
+                    if ch == "█" and not isinstance(fg, str):
                         ch, bg = " ", fg
                     ch = ch.translate(SAFE)
                 if (fg, bg) != color:
@@ -515,7 +541,8 @@ class UI:
         if not select.select([self.fd], [], [], timeout)[0]:
             return []
         data = os.read(self.fd, 256)
-        named = {b"\x1b[A": "up", b"\x1b[B": "down", b"\x1b": "esc"}
+        named = {b"\x1b[A": "up", b"\x1b[B": "down", b"\x1b[C": "right", b"\x1b[D": "left",
+                 b"\x1b": "esc"}
         if data.startswith(b"\x1b"):
             return [named[data]] if data in named else []
         out = []
@@ -524,8 +551,8 @@ class UI:
                        "down" if c == "\t" else c)
         return out
 
-    def menu(self, page, text, items, error=""):
-        sel = 0
+    def menu(self, page, text, items, error="", sel=0, esc=False):
+        """номер пункта; с esc=True клавиша Esc возвращает None."""
         while True:
             self.draw(page, text, items, sel, error=error)
             for k in self.keys():
@@ -533,6 +560,8 @@ class UI:
                     sel = (sel + (1 if k == "down" else -1)) % len(items)
                 elif k == "enter":
                     return sel
+                elif k == "esc" and esc:
+                    return None
 
     def ask(self, page, text, secret=False):
         """строка ввода; None — Esc."""

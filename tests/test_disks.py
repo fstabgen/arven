@@ -1,4 +1,4 @@
-# Запуск: python3 -m unittest discover tests
+# запуск: python3 -m unittest discover tests
 import sys
 import unittest
 from pathlib import Path
@@ -67,6 +67,43 @@ class Plan(unittest.TestCase):
         # 260 МБ EFI от Windows тесен для systemd-boot
         self.assertEqual(len(d.warnings(self.disks, self.before, "systemd-boot")), 1)
         self.assertEqual(d.warnings(self.disks, self.before, "grub"), [])
+
+    def test_resize(self):
+        disk = self.disks[0]
+        start, size = d.free_regions(disk)[0]
+        part = d.create(disk, start, 20 * d.GiB)
+        self.assertEqual(d.max_size(disk, part), size)
+        d.resize(disk, part, size + d.GiB)
+        self.assertEqual(part["size"], size)
+        d.resize(disk, part, 30 * d.GiB)
+        self.assertEqual(d.free_regions(disk)[0][1], size - 30 * d.GiB)
+        with self.assertRaises(d.PlanError):
+            d.resize(disk, disk["parts"][1], d.GiB)
+
+    def test_suggestion_only_adds(self):
+        plan = d.suggest(self.disks)
+        self.assertEqual(self.disks, self.before)             # пока не принято, план не меняется
+        self.assertEqual(d.problems(plan, "grub"), [])
+        self.assertEqual(d.warnings(plan, self.before), [])
+        self.assertEqual([p["mount"] for p in plan[0]["parts"]], ["efi", None, "/", "swap"])
+        self.assertEqual(plan[1:], self.before[1:])           # пустой диск и флешку не тронули
+        text = [" ".join(c) for c in d.commands(plan, self.before, "grub")]
+        self.assertFalse(any("zap" in c or "mkfs.fat" in c or c.startswith("sgdisk -d") for c in text))
+
+    def test_suggestion_uses_blank_disk(self):
+        del self.disks[0]
+        plan = d.suggest(self.disks)
+        self.assertTrue(plan[0]["wipe"])
+        self.assertEqual([p["mount"] for p in plan[0]["parts"]], ["efi", "/", "swap"])
+        self.assertEqual(plan[1], self.disks[1])
+        self.assertEqual(d.problems(plan, "systemd-boot"), [])
+
+    def test_suggestion_without_space(self):
+        del self.disks[1]
+        disk = self.disks[0]
+        d.create(disk, *d.free_regions(disk)[0])
+        with self.assertRaises(d.PlanError):
+            d.suggest(self.disks)
 
     def test_live_medium_is_locked(self):
         self.assertTrue(self.disks[2]["busy"])

@@ -1,6 +1,6 @@
-"""Диски и план разметки. Здесь ничего не пишется на диск: только чтение lsblk и расчёты.
+"""диски и план разметки. здесь ничего не пишется на диск: только чтение lsblk и расчёты.
 
-План — это отредактированная копия диска. Команды получаются из разницы с тем, что
+план — это отредактированная копия диска. команды получаются из разницы с тем, что
 на диске сейчас, поэтому отменить изменения значит просто взять диск заново.
 """
 import copy
@@ -36,14 +36,14 @@ def parse_size(text, limit):
         return limit
     match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([MМGГ]?)[BБ]?", text)
     if not match:
-        raise PlanError("Размер пишется так: 512M, 20G или пусто — всё место")
+        raise PlanError("размер пишется так: 512M, 20G или пусто — всё место")
     size = int(float(match.group(1)) * (MiB if match.group(2) in ("M", "М") else GiB))
     size -= size % MiB
     if size < MiB:
-        raise PlanError("Слишком маленький раздел")
+        raise PlanError("слишком маленький раздел")
     # «всё место» часто набирают округлённым числом
     if size > limit + GiB // 10:
-        raise PlanError("Свободно только " + human(limit))
+        raise PlanError("свободно только " + human(limit))
     return min(size, limit)
 
 
@@ -97,7 +97,7 @@ def editable(disk):
 
 
 def free_regions(disk):
-    """[(начало, размер)] — куда можно поставить раздел, по границам 1 МиБ."""
+    """[(начало, размер)] — куда можно поставить раздел, по границам 1 миБ."""
     end = (disk["size"] - MiB) // MiB * MiB      # в конце диска лежит копия GPT
     cursor, regions = MiB, []
     for part in sorted(disk["parts"], key=lambda item: item["start"]) + [{"start": end, "size": 0}]:
@@ -124,6 +124,19 @@ def create(disk, start, size):
     return part
 
 
+def max_size(disk, part):
+    """насколько раздел можно растянуть: до следующего раздела или конца диска."""
+    end = (disk["size"] - MiB) // MiB * MiB
+    after = [p["start"] for p in disk["parts"] if p["start"] > part["start"]]
+    return (min(after + [end]) - part["start"]) // MiB * MiB
+
+
+def resize(disk, part, size):
+    if not part["new"]:
+        raise PlanError("размер существующего раздела не меняется: на нём данные")
+    part["size"] = min(size, max_size(disk, part))
+
+
 def delete(disk, part):
     disk["parts"].remove(part)
 
@@ -139,7 +152,7 @@ def set_format(part, fs):
 
 
 def assign(disks, part, mount):
-    """Назначает точку монтирования; у других разделов такую же снимает."""
+    """назначает точку монтирования; у других разделов такую же снимает."""
     if mount is not None:
         for disk in disks:
             for other in disk["parts"]:
@@ -167,17 +180,17 @@ def changed(disk, before):
 
 
 def problems(disks, loader):
-    """Что мешает поставить систему по этому плану."""
+    """что мешает поставить систему по этому плану."""
     parts = [part for disk in disks for part in disk["parts"]]
     by_mount = {part["mount"]: part for part in parts if part["mount"]}
     found = []
     root, efi = by_mount.get("/"), by_mount.get("efi")
     if not root:
-        found.append("Не назначен раздел для /")
+        found.append("не назначен раздел для /")
     elif root["size"] < MIN_ROOT:
-        found.append("Для / нужно не меньше " + human(MIN_ROOT))
+        found.append("для / нужно не меньше " + human(MIN_ROOT))
     if not efi:
-        found.append("Не назначен EFI-раздел")
+        found.append("не назначен EFI-раздел")
     else:
         if efi["size"] < MIN_ESP:
             found.append("EFI-раздел меньше " + human(MIN_ESP))
@@ -186,12 +199,12 @@ def problems(disks, loader):
         if not efi["new"] and not efi["esp"]:
             found.append("%s не помечен как EFI: создайте раздел заново" % efi["path"])
     if loader not in ("grub", "systemd-boot"):
-        found.append("Не выбран загрузчик")
+        found.append("не выбран загрузчик")
     return found
 
 
 def warnings(disks, before, loader=None):
-    """Что будет потеряно и что может пойти не так."""
+    """что будет потеряно и что может пойти не так."""
     found = []
     if loader == "systemd-boot":
         found += ["EFI-раздел %s всего %s: ядрам может не хватить места, надёжнее GRUB" % (p["path"], human(p["size"]))
@@ -211,7 +224,7 @@ def warnings(disks, before, loader=None):
 
 
 def commands(disks, before, loader):
-    """Команды в порядке выполнения. Установщик их пока только показывает."""
+    """команды в порядке выполнения. установщик их пока только показывает."""
     table, fill, mounts = [], [], {}
     for disk, old in zip(disks, before):
         if not changed(disk, old) and not any(p["mount"] for p in disk["parts"]):
@@ -251,12 +264,66 @@ def commands(disks, before, loader):
     return result
 
 
+def suggest(disks):
+    """авторазметка: копия плана, в которой добавлено недостающее.
+
+    ничего не удаляет и не форматирует из того, что уже есть на дисках. использует только
+    свободное место и совсем пустые диски, флешки не трогает.
+    """
+    plan = snapshot(disks)
+    usable = [disk for disk in plan if not disk["busy"] and not disk["removable"]]
+    mounted = {part["mount"] for disk in plan for part in disk["parts"] if part["mount"]}
+    if {"/", "efi"} <= mounted:
+        raise PlanError("корень и EFI уже назначены")
+
+    if "efi" not in mounted:
+        ready = [part for disk in usable for part in disk["parts"]
+                 if part["esp"] and fs_after(part) == "vfat" and part["size"] >= MIN_ESP]
+        if ready:
+            assign(plan, max(ready, key=lambda part: part["size"]), "efi")
+            mounted.add("efi")
+
+    spaces = []
+    for disk in usable:
+        blank = not disk["parts"] and disk["table"] != "gpt" and not disk["wipe"]
+        if blank and disk["table"] is None:
+            new_table(disk)
+        if editable(disk) is None:
+            spaces += [(size, disk, start) for start, size in free_regions(disk)]
+    used = []
+
+    def take(disk, start, size, mount):
+        assign(plan, create(disk, start, size), mount)
+        used.append(disk["path"])
+        return start + size
+
+    esp = 0 if "efi" in mounted else GiB
+    need = esp + (0 if "/" in mounted else MIN_ROOT)
+    if not spaces or max(size for size, _, _ in spaces) < need:
+        raise PlanError("свободного места не хватает: нужно %s одним куском. удалите ненужный раздел "
+                        "или освободите место в другой системе." % human(need))
+    size, disk, start = max(spaces, key=lambda space: space[0])
+    stop = start + size
+    if esp:
+        start = take(disk, start, esp, "efi")
+    if "/" not in mounted:
+        swap = 4 * GiB if "swap" not in mounted and stop - start >= 40 * GiB else 0
+        start = take(disk, start, stop - start - swap, "/")
+        if swap:
+            take(disk, start, swap, "swap")
+    # диску, на который ничего не легло, новая таблица не нужна
+    for number, disk in enumerate(plan):
+        if disk["wipe"] and not disks[number]["wipe"] and disk["path"] not in used:
+            plan[number] = snapshot(disks[number])
+    return plan
+
+
 def snapshot(disks):
     return copy.deepcopy(disks)
 
 
 def demo():
-    """Выдуманные диски: один с Windows, один пустой и сама флешка."""
+    """выдуманные диски: один с Windows, один пустой и сама флешка."""
     def part(num, start, size, fs, label="", esp=False):
         return {"type": "part", "path": "/dev/nvme0n1p%d" % num, "start": start // 512, "size": size,
                 "fstype": fs, "label": label, "parttype": PT_ESP if esp else None}
@@ -264,8 +331,8 @@ def demo():
         {"type": "disk", "path": "/dev/nvme0n1", "size": 476 * GiB, "pttype": "gpt", "model": "Demo SSD",
          "children": [part(1, MiB, 260 * MiB, "vfat", "SYSTEM", True),
                       part(2, 261 * MiB, 200 * GiB, "ntfs", "Windows")]},
-        {"type": "disk", "path": "/dev/sda", "size": 120 * GiB, "pttype": None, "model": "Пустой диск"},
-        {"type": "disk", "path": "/dev/sdb", "size": 16 * GiB, "pttype": "dos", "rm": True, "model": "Флешка",
+        {"type": "disk", "path": "/dev/sda", "size": 120 * GiB, "pttype": None, "model": "пустой диск"},
+        {"type": "disk", "path": "/dev/sdb", "size": 16 * GiB, "pttype": "dos", "rm": True, "model": "флешка",
          "children": [{"type": "part", "path": "/dev/sdb1", "start": 2048, "size": 15 * GiB,
                        "fstype": "iso9660", "mountpoints": ["/run/archiso/bootmnt"]}]},
     ]})
