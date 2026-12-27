@@ -323,6 +323,11 @@ class Install:
             shutil.rmtree(MNT + share, ignore_errors=True)
             shutil.copytree(self.p.source, MNT + share, symlinks=True,
                             ignore=shutil.ignore_patterns(".git", "__pycache__", "profile"))
+            # версия нужна arven-update, чтобы понимать, есть ли новее
+            found = subprocess.run(["git", "-C", self.p.source, "rev-parse", "HEAD"], capture_output=True, text=True)
+            if found.returncode == 0:
+                with open(MNT + share + "/.version", "w", encoding="utf-8") as file:
+                    file.write(found.stdout)
         self.own(self.home + "/.local")
         try:
             self.as_user(share + "/bin/arven-pixdecor")

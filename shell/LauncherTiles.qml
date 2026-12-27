@@ -24,13 +24,13 @@ Item {
     implicitWidth: columns * step - gap
 
     readonly property var widgets: ["system", "matrix", "calendar", "server", "wifi", "bluetooth",
-                                    "disk", "battery", "screenshot", "lock"]
+                                    "disk", "battery", "screenshot", "lock", "awake"]
     property var stats: ({ battery: null, temp: null })
     function has(type) { return tiles.some(tile => tile.type === type) }
 
     // цифры собираются, только пока «Пуск» открыт и есть кому их показать
     Process {
-        running: root.service.active && ["system", "wifi", "bluetooth", "disk", "battery"].some(type => root.has(type))
+        running: root.service.active && ["system", "wifi", "bluetooth", "disk", "battery", "awake"].some(type => root.has(type))
         command: [root.shell.root + "/bin/arven-server", "stats"]
             .concat(["wifi", "bluetooth"].filter(type => root.has(type)))
         stdout: SplitParser { onRead: line => root.stats = JSON.parse(line) }
@@ -52,7 +52,10 @@ Item {
         else if (tile.type === "folder") service.openFolder(tile.path)
         else if (tile.type === "wifi") Quickshell.execDetached(["nmcli", "radio", "wifi", stats.wifi_on ? "off" : "on"])
         else if (tile.type === "bluetooth") Quickshell.execDetached(["bluetoothctl", "power", stats.bt_on ? "off" : "on"])
-        else if (tile.type === "server") {
+        else if (tile.type === "awake") {
+            Quickshell.execDetached([shell.root + "/bin/arven-idle", "awake"])
+            stats = Object.assign({}, stats, { awake: !stats.awake })
+        } else if (tile.type === "server") {
             service.active = false
             Quickshell.execDetached([shell.root + "/bin/arven-server"])
         } else if (tile.type === "screenshot") {

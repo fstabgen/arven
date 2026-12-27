@@ -44,7 +44,9 @@ def build(s):
                "vswitch", "vswipe", "wm-actions", "fast-switcher", "animate",
                "foreign-toplevel", "gtk-shell", "session-lock", "shortcuts-inhibit",
                "wayfire-shell", "window-rules", "idle"]
-    off = int(s["power"]["screen_off_min"])
+    # плитка «не засыпать»: метка живёт до перезагрузки
+    awake = (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "arven-awake").exists()
+    off = 0 if awake else int(s["power"]["screen_off_min"])
 
     if s["panel"]["mode"] not in ("solid", "center", "islands"):
         sys.exit("panel.mode: solid, center или islands")
@@ -202,7 +204,7 @@ org.freedesktop.impl.portal.Screenshot=wlr
 def check_tiles(tiles):
     needed = {"clock": (), "weather": (), "app": ("id",), "folder": ("path",), "group": ("name", "items"),
               **dict.fromkeys(("system", "matrix", "calendar", "server", "wifi", "bluetooth",
-                               "disk", "battery", "screenshot", "lock"), ())}
+                               "disk", "battery", "screenshot", "lock", "awake"), ())}
     for tile in tiles:
         if tile["type"] not in needed or any(key not in tile for key in needed[tile["type"]]):
             raise ValueError(f"неверная плитка: {tile}")
@@ -263,6 +265,16 @@ def seed():
             write(target, (ROOT / "defaults" / name).read_text(encoding="utf-8"))
 
 
+def apps_menu():
+    """«Arven Update» в «Пуске»."""
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
+    data.mkdir(parents=True, exist_ok=True)
+    write(data / "arven-update.desktop",
+          "[Desktop Entry]\nType=Application\nName=Arven Update\nComment=Обновление Arven\n"
+          f'Exec="{ROOT / "bin" / "arven-update"}" --wait\n'
+          "Terminal=true\nIcon=system-software-update\nCategories=System;\n")
+
+
 def main():
     CONFIG.mkdir(parents=True, exist_ok=True)
     path = CONFIG / "settings.json"
@@ -290,6 +302,7 @@ def main():
     portals.mkdir(exist_ok=True)
     write(portals / "arven-portals.conf", PORTALS)
     seed()
+    apps_menu()
     # внутри сессии новые значения сна применяются сразу
     if save and os.environ.get("WAYLAND_DISPLAY"):
         subprocess.Popen([str(ROOT / "bin" / "arven-idle")], start_new_session=True,

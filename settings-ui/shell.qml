@@ -292,7 +292,8 @@ ShellRoot {
             columnSpacing: 24
             readonly property var names: ({ clock: "Часы", weather: "Погода", system: "RAM, CPU, температура",
                 calendar: "Календарь", matrix: "Матрица 0 и 1", server: "Серверный режим", wifi: "Wi-Fi",
-                bluetooth: "Bluetooth", disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка" })
+                bluetooth: "Bluetooth", disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка",
+                awake: "Не засыпать (кофе)" })
             Repeater {
                 model: Object.keys(widgets.names)
                 RowLayout {

@@ -122,14 +122,17 @@ Item {
             disk: [root.percent(root.stats.disk), root.stats.disk_text || "диск"],
             battery: [root.percent(root.stats.battery), root.stats.battery === null ? "нет батареи" : "батарея"],
             screenshot: ["⛶", "скриншот"],
-            lock: ["✱✱✱", "замок"]
+            lock: ["✱✱✱", "замок"],
+            awake: ["☕", root.stats.awake ? "не сплю" : "не засыпать"]
         })[root.kind]
         visible: look !== undefined
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 16
             text: parent.look ? parent.look[0] : ""
+            // выключенный кофе бледный
             color: Style.accent
+            opacity: root.kind === "awake" && !root.stats.awake ? 0.4 : 1
             font.pixelSize: 22
         }
         Text {
