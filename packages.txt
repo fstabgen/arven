@@ -2,6 +2,7 @@ wayfire
 quickshell
 awww
 kitty
+zsh
 firefox
 swaylock
 wireplumber
@@ -21,6 +22,7 @@ xdg-desktop-portal-wlr
 xdg-desktop-portal-gtk
 cava
 meson
+cmake
 ninja
 gcc
 pkgconf

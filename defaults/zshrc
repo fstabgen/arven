@@ -1,0 +1,14 @@
+# zsh в Arven. файл копируется один раз, дальше он твой
+HISTFILE=~/.zsh_history
+HISTSIZE=5000
+SAVEHIST=5000
+setopt hist_ignore_dups share_history
+bindkey -e
+bindkey '^[[H' beginning-of-line '^[[F' end-of-line '^[[3~' delete-char
+bindkey '^[[1;5C' forward-word '^[[1;5D' backward-word
+autoload -Uz compinit && compinit
+zstyle ':completion:*' menu select
+alias ls='ls --color=auto'
+alias grep='grep --color=auto'
+PROMPT='%B%F{green}➜%f  %F{cyan}%1~%f%b '
+[[ -n $KITTY_WINDOW_ID ]] && command -v fastfetch >/dev/null && fastfetch

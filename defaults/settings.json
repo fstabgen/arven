@@ -17,7 +17,8 @@
     "font": "JetBrains Mono",
     "rounded": true,
     "corner_radius": 10,
-    "shadow": true
+    "shadow": true,
+    "no_title": "kitty"
   },
   "desktop": {
     "background": "#1E222AFF",

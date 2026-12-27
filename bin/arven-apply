@@ -126,6 +126,11 @@ def build(s):
             "shadow_radius": 10 if win["shadow"] else 0,
         }
 
+    # окна без полосы заголовка: закрываются Win+C, двигаются Win+мышь
+    bare = [f'app_id is "{one_line(name)}"' for name in win["no_title"].split()]
+    if bare:
+        sections[decorator]["ignore_views"] = " | ".join(bare)
+
     for n in range(1, count + 1):
         sections["vswitch"][f"binding_{n}"] = f"<super> KEY_{n}"
         sections["vswitch"][f"with_win_{n}"] = f"<super> <shift> KEY_{n}"
@@ -243,6 +248,14 @@ def write(path, text):
     temp.replace(path)
 
 
+def seed():
+    """Кладёт стартовые конфиги терминала и zsh, только если своих ещё нет."""
+    for name, target in (("kitty.conf", CONFIG.parent / "kitty" / "kitty.conf"), ("zshrc", Path.home() / ".zshrc")):
+        if not target.exists() and not target.is_symlink():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write(target, (ROOT / "defaults" / name).read_text(encoding="utf-8"))
+
+
 def main():
     CONFIG.mkdir(parents=True, exist_ok=True)
     path = CONFIG / "settings.json"
@@ -269,6 +282,7 @@ def main():
     portals = CONFIG.parent / "xdg-desktop-portal"
     portals.mkdir(exist_ok=True)
     write(portals / "arven-portals.conf", PORTALS)
+    seed()
     print(f"Готово: {CONFIG / 'wayfire.ini'}")
 
 
