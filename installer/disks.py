@@ -5,6 +5,7 @@
 """
 import copy
 import json
+import os
 import re
 import subprocess
 
@@ -57,15 +58,23 @@ def parse_size(text, limit):
     return min(size, limit)
 
 
+def mounted(node):
+    """смонтировано ли что-нибудь на устройстве или поверх него (LUKS, LVM, Ventoy)."""
+    return any(node.get("mountpoints") or []) or any(mounted(child) for child in node.get("children") or [])
+
+
 def parse_lsblk(data):
     disks = []
+    if any(node.get("type") == "part" for node in data["blockdevices"]):
+        # без вложенности разделы потерялись бы, и диск выглядел бы пустым
+        raise PlanError("lsblk отдал разделы отдельно от дисков")
     for node in data["blockdevices"]:
         if node.get("type") != "disk" or node.get("ro") or not node.get("size"):
             continue
         if re.match(r"/dev/(loop|ram|zram|fd|sr)", node["path"]):
             continue
         children = node.get("children") or []
-        busy = any(any(item.get("mountpoints") or []) for item in [node] + children)
+        busy = mounted(node)
         disk = {
             "path": node["path"], "size": int(node["size"]), "sector": int(node.get("log-sec") or 512),
             "model": (node.get("model") or "").strip(), "removable": bool(node.get("rm")),
@@ -92,11 +101,25 @@ def parse_lsblk(data):
     return disks
 
 
+def verify(disks, sysfs="/sys/class/block"):
+    """сверяет разделы с тем, что видит ядро. при расхождении трогать диски нельзя."""
+    for disk in disks:
+        folder = os.path.join(sysfs, os.path.basename(disk["path"]))
+        kernel = {name for name in os.listdir(folder) if os.path.exists(os.path.join(folder, name, "partition"))}
+        seen = {os.path.basename(part["path"]) for part in disk["parts"]}
+        if kernel != seen:
+            raise PlanError("на %s ядро видит разделы: %s, а установщик: %s. перезагрузитесь и сообщите об ошибке"
+                            % (disk["path"], ", ".join(sorted(kernel)) or "нет", ", ".join(sorted(seen)) or "нет"))
+
+
 def scan():
-    columns = "PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINTS,PTTYPE,PARTTYPE,START,LOG-SEC,RM,RO,MODEL"
-    result = subprocess.run(["lsblk", "--json", "--bytes", "--output", columns],
+    # NAME обязателен: без него lsblk не вкладывает разделы в диски (children)
+    columns = "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINTS,PTTYPE,PARTTYPE,START,LOG-SEC,RM,RO,MODEL"
+    result = subprocess.run(["lsblk", "--json", "--tree", "--bytes", "--output", columns],
                             capture_output=True, text=True, check=True)
-    return parse_lsblk(json.loads(result.stdout))
+    disks = parse_lsblk(json.loads(result.stdout))
+    verify(disks)
+    return disks
 
 
 def editable(disk, bios=False):

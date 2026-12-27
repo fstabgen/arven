@@ -1,5 +1,6 @@
 # запуск: python3 -m unittest discover tests
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -131,6 +132,43 @@ class Plan(unittest.TestCase):
         for bad in ("abc", "200G", "0"):
             with self.assertRaises(d.PlanError):
                 d.parse_size(bad, 100 * d.GiB)
+
+
+class Lsblk(unittest.TestCase):
+    def test_flat_output_is_refused(self):
+        with self.assertRaises(d.PlanError):
+            d.parse_lsblk({"blockdevices": [
+                {"type": "disk", "path": "/dev/vda", "size": d.GiB, "pttype": "gpt"},
+                {"type": "part", "path": "/dev/vda1", "size": d.MiB, "start": 2048}]})
+
+    def test_mount_deep_inside_locks_the_disk(self):
+        disk, = d.parse_lsblk({"blockdevices": [{"type": "disk", "path": "/dev/sda", "size": d.GiB, "children": [
+            {"type": "part", "path": "/dev/sda1", "size": d.MiB, "start": 2048, "children": [
+                {"type": "dm", "path": "/dev/mapper/x", "mountpoints": ["/x"]}]}]}]})
+        self.assertTrue(disk["busy"])
+
+    def test_scan_asks_for_a_tree(self):
+        calls = []
+        old = d.subprocess.run
+        d.subprocess.run = lambda argv, **kw: calls.append(argv) or type("R", (), {"stdout": '{"blockdevices": []}'})
+        try:
+            d.scan()
+        finally:
+            d.subprocess.run = old
+        self.assertIn("--tree", calls[0])
+        self.assertTrue(calls[0][-1].startswith("NAME,"))
+
+    def test_compare_with_kernel(self):
+        disks = d.demo()[:1]
+        with tempfile.TemporaryDirectory() as sysfs:
+            for part in ("nvme0n1p1", "nvme0n1p2"):
+                folder = Path(sysfs, "nvme0n1", part)
+                folder.mkdir(parents=True)
+                (folder / "partition").write_text("1")
+            d.verify(disks, sysfs)
+            del disks[0]["parts"][1]
+            with self.assertRaises(d.PlanError):
+                d.verify(disks, sysfs)
 
 
 if __name__ == "__main__":

@@ -735,7 +735,7 @@ class App(get.UI):
                 self.draw_mountain(g, x, y + 3, width, 7, value, grow)
             spent = int((view["end"] or now) - view["start"])
             g.put(x, y + 10, "прошло %d:%02d" % divmod(spent, 60), get.DIM)
-            if not step.quick or over:
+            if view["grown"]:
                 g.put(x + width - 4, y + 10, "%3d%%" % int(value * 100), get.HEAD)
         if error:
             text = textwrap.wrap(error, width)[:4] + ["журнал: " + LOG]
