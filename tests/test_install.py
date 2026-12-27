@@ -142,3 +142,39 @@ class Extras(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealFiles(unittest.TestCase):
+    """все шаги с настоящими записями файлов, но в подставной /mnt и без запуска команд."""
+
+    def install(self, root, desktop="Arven Desktop", **kw):
+        class Quiet(inst.Runner):
+            def _once(self, argv, input, capture):
+                return 0, ""
+        old = inst.MNT
+        inst.MNT = root
+        self.addCleanup(setattr, inst, "MNT", old)
+        job = make(desktop=desktop, runner=Quiet, **kw)
+        job.r.real = True
+        job.preflight = lambda: None                 # проверки требуют live-ISO и root
+        return job
+
+    def test_every_step_writes_its_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            job = self.install(root)
+            state, log = run(job)
+            self.assertIsNone(state["error"])
+            self.assertEqual(state["warned"], set())
+            share = Path(root, "home/ignat/.local/share/arven")
+            self.assertTrue((share / "bin" / "arven-session").stat().st_mode & 0o100)
+            self.assertFalse((share / ".git").exists())
+            self.assertFalse((share / "profile").exists())
+            self.assertTrue((share / "shell" / "ui").is_symlink() and (share / "shell" / "ui").is_dir())
+            self.assertIn("arven-session", Path(root, "etc/greetd/config.toml").read_text())
+            self.assertTrue(Path(root, "etc/hostname").exists())
+
+    def test_repeat_over_a_kept_home(self):
+        with tempfile.TemporaryDirectory() as root:
+            for _ in range(2):
+                state, _log = run(self.install(root))
+                self.assertIsNone(state["error"])

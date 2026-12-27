@@ -255,8 +255,11 @@ class Install:
         share = self.home + "/.local/share/arven"
         self.r.log("копирую Arven в " + share)
         if self.r.real:
-            shutil.copytree(self.p.source, MNT + share, dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            # profile нужен только для сборки ISO, и его ссылки здесь ведут в пустоту.
+            # старую копию заменяем целиком, как это делает arven-update
+            shutil.rmtree(MNT + share, ignore_errors=True)
+            shutil.copytree(self.p.source, MNT + share, symlinks=True,
+                            ignore=shutil.ignore_patterns(".git", "__pycache__", "profile"))
         self.own(self.home + "/.local")
         try:
             self.as_user(share + "/bin/arven-pixdecor")
