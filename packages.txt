@@ -5,6 +5,10 @@ kitty
 zsh
 firefox
 swaylock
+swayidle
+networkmanager
+bluez
+bluez-utils
 wireplumber
 brightnessctl
 playerctl

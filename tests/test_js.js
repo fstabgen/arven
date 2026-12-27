@@ -4,6 +4,12 @@ function load(name, names) {
     const src = fs.readFileSync(path.join(__dirname, "../shell/js", name), "utf8").replace(/^\.pragma library/m, "")
     return new Function(src + "; return {" + names + "}")()
 }
+const net = fs.readFileSync(path.join(__dirname, "../settings-ui/pages/Net.js"), "utf8").replace(/^\.pragma library/m, "")
+const N = new Function(net + "; return { fields, networks, devices }")()
+assert.deepStrictEqual(N.fields("*:70:WPA2:дом\\:5G"), ["*", "70", "WPA2", "дом:5G"])
+assert.deepStrictEqual(N.networks(" :40:WPA2:a\n*:30:WPA2:a\n :90::b\n :10:WPA2:").map(n => [n.ssid, n.active, n.secure]),
+    [["a", true, true], ["b", false, false]])
+assert.deepStrictEqual(N.devices("Device AA:BB:CC:DD:EE:0F Мои наушники\nмусор"), [{ mac: "AA:BB:CC:DD:EE:0F", name: "Мои наушники" }])
 const S = load("Search.js", "layoutSwap, calc, rank, frequent, remember")
 const T = load("Tiles.js", "pack, drop, remove, ungroup")
 

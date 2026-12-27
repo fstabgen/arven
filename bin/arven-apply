@@ -44,6 +44,7 @@ def build(s):
                "vswitch", "vswipe", "wm-actions", "fast-switcher", "animate",
                "foreign-toplevel", "gtk-shell", "session-lock", "shortcuts-inhibit",
                "wayfire-shell", "window-rules", "idle"]
+    off = int(s["power"]["screen_off_min"])
 
     if s["panel"]["mode"] not in ("solid", "center", "islands"):
         sys.exit("panel.mode: solid, center или islands")
@@ -68,6 +69,7 @@ def build(s):
             "natural_scroll": str(bool(s["mouse"]["natural_scroll_touchpad"])).lower(),
             "disable_touchpad_while_typing": "false",
         },
+        "idle": {"dpms_timeout": off * 60 if off > 0 else -1},
         "move": {"activate": "<super> BTN_LEFT", "enable_snap": "true"},
         "resize": {"activate": "<super> BTN_RIGHT"},
         "place": {"mode": "center"},
@@ -176,6 +178,7 @@ def build(s):
     }
     auto["wallpaper"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-wallpaper")))
     auto["shell"] = one_line("quickshell -p " + shlex.quote(str(ROOT / "shell")))
+    auto["idle"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-idle")))
     for i, cmd in enumerate(s["autostart"]):
         auto[f"user_{i}"] = one_line(cmd)
     sections["autostart"] = auto
@@ -283,6 +286,10 @@ def main():
     portals.mkdir(exist_ok=True)
     write(portals / "arven-portals.conf", PORTALS)
     seed()
+    # внутри сессии новые значения сна применяются сразу
+    if save and os.environ.get("WAYLAND_DISPLAY"):
+        subprocess.Popen([str(ROOT / "bin" / "arven-idle")], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"Готово: {CONFIG / 'wayfire.ini'}")
 
 

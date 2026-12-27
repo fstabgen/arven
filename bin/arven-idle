@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Запускает swayidle по настройкам раздела power. Повторный запуск заменяет прошлый."""
+import json
+import os
+import subprocess
+from pathlib import Path
+
+config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "arven" / "settings.json"
+settings = json.loads(config.read_text(encoding="utf-8"))
+power, lock = settings["power"], settings["apps"]["lock"]
+
+argv = ["swayidle", "-w"]
+if lock and int(power["lock_min"]) > 0:
+    argv += ["timeout", str(int(power["lock_min"]) * 60), lock]
+if int(power["sleep_min"]) > 0:
+    argv += ["timeout", str(int(power["sleep_min"]) * 60), "systemctl suspend"]
+if lock and power["lock_before_sleep"]:
+    argv += ["before-sleep", lock]
+
+subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "swayidle"], check=False)
+if len(argv) > 2:
+    os.execvp(argv[0], argv)

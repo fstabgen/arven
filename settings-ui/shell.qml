@@ -51,6 +51,8 @@ ShellRoot {
             { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" }
         ] },
         { title: "Поведение", fields: [
+            { path: "desktop.welcome", label: "Приветствие при следующем входе", type: "bool" },
+            { path: "desktop.hide_empty", label: "Не показывать пустые столы в индикаторе", type: "bool" },
             { path: "desktop.switcher", label: "Индикатор столов вместо анимации переезда", type: "bool" },
             { path: "desktop.switch_ms", label: "Сколько виден индикатор столов, мс", type: "int", from: 150, to: 1500, step: 50 },
             { path: "animations.enabled", label: "Анимации", type: "bool" },
@@ -61,6 +63,14 @@ ShellRoot {
             { path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
             { path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" }
         ] },
+        { title: "Сон", fields: [
+            { path: "power.screen_off_min", label: "Гасить экран через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
+            { path: "power.lock_min", label: "Блокировать через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
+            { path: "power.sleep_min", label: "Усыплять через, мин (0 = никогда)", type: "int", from: 0, to: 480, step: 5 },
+            { path: "power.lock_before_sleep", label: "Блокировать перед сном", type: "bool" }
+        ] },
+        { title: "Wi-Fi", page: "Wifi.qml", fields: [] },
+        { title: "Bluetooth", page: "Bluetooth.qml", fields: [] },
         { title: "Программы", fields: [
             { path: "apps.terminal", label: "Терминал" },
             { path: "apps.launcher", label: "Лаунчер (пусто = свой)" },
@@ -192,6 +202,7 @@ ShellRoot {
 
                 ScrollView {
                     id: scroll
+                    visible: !app.pages[app.page].page
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -241,7 +252,17 @@ ShellRoot {
                     }
                 }
 
+                // страницы, которые сами всё применяют
+                Loader {
+                    active: !!app.pages[app.page].page
+                    visible: active
+                    source: active ? "pages/" + app.pages[app.page].page : ""
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
+
                 RowLayout {
+                    visible: !app.pages[app.page].page
                     Layout.fillWidth: true
                     Text {
                         text: app.status

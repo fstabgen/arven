@@ -19,6 +19,14 @@ Scope {
     // Wayfire сообщает, когда переход начался и кончился; жест держит его, пока пальцы на тачпаде
     readonly property bool switching: space !== undefined && space.switching === true
     readonly property bool enabled: shell.settings.desktop.switcher
+    // номера столов в переключателе: занятые окнами и тот, где ты сейчас
+    readonly property var spaces: {
+        const all = []
+        for (let i = 0; i < (space ? space.count : 0); i++)
+            if (!shell.settings.desktop.hide_empty || i === current || space.windows.some(view => view.space === i))
+                all.push(i)
+        return all
+    }
 
     function appear() {
         if (!enabled) return
@@ -69,13 +77,14 @@ Scope {
                         id: cards
                         anchors.horizontalCenter: parent.horizontalCenter
                         spacing: 10
-                        readonly property int count: root.space ? root.space.count : 0
+                        readonly property int count: root.spaces.length
                         readonly property real cardWidth: Math.min(150, (scene.width - 80) / Math.max(1, count) - spacing)
                         Repeater {
-                            model: cards.count
+                            model: root.spaces
                             Rectangle {
                                 id: card
-                                required property int index
+                                required property int modelData
+                                readonly property int index: modelData
                                 readonly property bool here: index === root.current
                                 width: cards.cardWidth
                                 height: width * scene.height / Math.max(1, scene.width)
@@ -122,9 +131,10 @@ Scope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         spacing: 8
                         Repeater {
-                            model: cards.count
+                            model: root.spaces
                             Rectangle {
-                                required property int index
+                                required property int modelData
+                                readonly property int index: modelData
                                 width: index === root.current ? 30 : 8
                                 height: 8
                                 radius: 4

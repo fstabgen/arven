@@ -350,7 +350,8 @@ class Install:
                    "title   Arven Linux\nlinux   /vmlinuz-linux\n%soptions root=UUID=%s rw quiet\n" % (images, uuid))
 
     def services(self):
-        for name in ("NetworkManager", "systemd-timesyncd", "fstrim.timer", self.item.login):
+        extra = ["bluetooth"] if self.p.desktop == "Arven Desktop" else []
+        for name in ["NetworkManager", "systemd-timesyncd", "fstrim.timer", self.item.login] + extra:
             self.chroot("systemctl", "enable", name)
         if self.item.login != "greetd":
             return
