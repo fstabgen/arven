@@ -6,4 +6,4 @@ Target = filesystem
 
 [Action]
 When = PostTransaction
-Exec = /usr/bin/sed -i -e 's/^NAME=.*/NAME="Arven Linux"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Arven Linux"/' /usr/lib/os-release
+Exec = /usr/bin/sed -i -e 's/^ANSI_COLOR=.*/ANSI_COLOR="0;37"/' -e 's/^NAME=.*/NAME="Arven Linux"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Arven Linux"/' /usr/lib/os-release
