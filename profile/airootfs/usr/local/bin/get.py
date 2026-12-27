@@ -15,223 +15,17 @@ LOG = os.path.join(CACHE, "get.log")
 ATTEMPTS = 2
 DEMO = False
 
-W, H = 32, 30          # холст в пикселях: 32 колонки, 15 строк
-S = 32 / 421           # масштаб от координат логотипа, увеличенного в 10 раз
-BIG = [(276,333),(486,151),(696,333),(665,368),(486,215),(307,368)]
-SMALL = [(367,404),(486,292),(605,404),(558,418),(486,354),(414,418)]
-BIG = [(16+(x-486)*S, (y-151)*S+1) for x, y in BIG]
-SMALL = [(16+(x-486)*S, (y-151)*S+1) for x, y in SMALL]
-
-FONT = (  # буквы по пикселям, между ними всегда два пустых столбца
-    (".###.", "....#", ".####", "#...#", "#...#", ".####"),
-    ("#.##", "##..", "#...", "#...", "#...", "#..."),
-    ("#...#", "#...#", "#...#", ".#.#.", ".#.#.", "..#.."),
-    (".###.", "#...#", "#####", "#....", "#....", ".###."),
-    ("#.##.", "##..#", "#...#", "#...#", "#...#", "#...#"),
-)
-
-
-TTYMODE = os.environ.get("TERM") == "linux"     # или флаг --tty
-# В TTY шрифт может не иметь половинок блоков (вместо них "#"),
-# поэтому всё крупное рисуется цветом фона: 1 клетка = 2x1 "пикселя".
-TTY_W, TTY_H = 48, 22
-TTYFONT = (  # a r v e n: каждая точка — две колонки и одна строка
-    ("###.", "...#", ".###", "#..#", ".###"),
-    ("###", "#..", "#..", "#..", "#.."),
-    ("#...#", "#...#", ".#.#.", ".#.#.", "..#.."),
-    (".##.", "#..#", "####", "#...", ".###"),
-    ("###.", "#..#", "#..#", "#..#", "#..#"),
-)
-
-
-def tty_word():
-    """(номер буквы, колонка, строка); ширина надписи 48."""
-    x = 0
-    for k, glyph in enumerate(TTYFONT):
-        for r, row in enumerate(glyph):
-            for i, c in enumerate(row):
-                if c == "#":
-                    yield k, x + 2*i, r
-                    yield k, x + 2*i + 1, r
-        x += 2*len(glyph[0]) + 2
-
-
-def coverage(poly, i, r, k, lift=0.0):
-    """Доля клетки, занятая фигурой при масштабе k."""
-    pts = [(x*k, (y-1)*k) for x, y in poly]
-    return sum(inside(pts, i+(a+.5)/2, 2*r+(b+.5)/2 - lift)
-               for a in range(2) for b in range(4)) / 8
-
-
-def inside(poly, x, y):
-    hit = False
-    for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
-        if (ay > y) != (by > y) and x < ax + (y-ay)*(bx-ax)/(by-ay):
-            hit = not hit
-    return hit
-
-
 def ease(t):
     t = max(0.0, min(1.0, t))
     return t*t*(3 - 2*t)
 
 
-def chevron(buf, poly, t):
-    """Плавный подъём и проявление с одной мягкой вспышкой."""
-    alpha, lift = ease(t/.8), 2.5*(1 - ease(t/.9))
-    if alpha <= 0:
-        return
-    glow = .78 + .22*math.exp(-((t - .8)/.3)**2)
-    if TTYMODE:
-        for r in range(17):
-            for i in range(TTY_W):
-                c = coverage(poly, i, r, 1.5, lift*1.5)
-                if c:
-                    buf[i, r] = (c, alpha*glow)
-        return
-    for j in range(H):
-        for i in range(W):
-            n = sum(inside(poly, i+(a+.5)/4, j+(b+.5)/4 - lift)
-                    for a in range(4) for b in range(4))
-            if n:
-                buf[i, j] = (n/16, alpha*glow)
-
-
-def word(buf, t):
-    if TTYMODE:
-        for k, i, r in tty_word():
-            alpha = ease((t - k*.12)/.6)
-            if alpha > 0:
-                buf[i, 17+r] = (1.0, .9*alpha)
-        return
-    x = 0
-    for k, glyph in enumerate(FONT):
-        alpha = ease((t - k*.12)/.6)
-        for j, row in enumerate(glyph):
-            for i, c in enumerate(row):
-                if c == "#" and alpha > 0:
-                    buf[x+i, 24+j] = (1.0, .78*alpha)
-        x += len(glyph[0]) + 2
-
-
-class Screen:
-    def __init__(self, ascii_only):
-        self.vt = os.environ.get("TERM") == "linux"
-        self.chars = ('#', '"', ',') if ascii_only else ('█', '▀', '▄')
-
-    def color(self, v):
-        if self.vt and TTYMODE:
-            return "\033[%dm" % (30 + max(1, min(7, round(v*7))))
-        if self.vt:            # 15 оттенков из переопределённой палитры консоли
-            k = max(1, min(15, round(v*15)))
-            return "\033[%dm" % (30+k if k < 8 else 82+k)
-        g = round(235*v)
-        return "\033[38;2;%d;%d;%dm" % (g, g, g)
-
-    def open(self):
-        if self.vt:
-            top = 7 if TTYMODE else 15
-            sys.stdout.write("".join("\033]P%X%02x%02x%02x" % ((k,) + (round(235*k/top),)*3)
-                                     for k in range(1, top+1)))
-        sys.stdout.write("\033[?1049h\033[?25l\033[0m\033[2J")
-
-    def close(self):
-        sys.stdout.write("\033[0m\033[2J\033[H\033[?25h\033[?1049l")
-        if self.vt:
-            sys.stdout.write("\033]R")
-        sys.stdout.flush()
-
-    def draw(self, buf, status="", status_alpha=0.0, fade=1.0):
-        size = shutil.get_terminal_size()
-        width, height = (TTY_W, TTY_H) if TTYMODE else (W, H//2)
-        x0, y0 = (size.columns - width)//2, max(0, (size.lines - height - 2)//2)
-        out = []
-        for r in range(height if TTYMODE else 0):
-            out.append("\033[%d;%dH" % (y0+r+1, x0+1))
-            for i in range(width):
-                c, v = buf.get((i, r), (0, 0))
-                v *= c*fade
-                if v < .07:
-                    out.append("\033[0m ")
-                elif self.vt:
-                    out.append("\033[%dm " % (40 + max(1, min(7, round(v*7)))))
-                else:
-                    g = round(235*v)
-                    out.append("\033[48;2;%d;%d;%dm " % (g, g, g))
-            out.append("\033[0m")
-        for r in range(0 if TTYMODE else height):
-            out.append("\033[%d;%dH" % (y0+r+1, x0+1))
-            for i in range(W):
-                cells = [buf.get((i, 2*r+d), (0, 0)) for d in (0, 1)]
-                top, bot = (cell[0] >= .3 for cell in cells)
-                if not (top or bot):
-                    out.append(" ")
-                    continue
-                on = [cell[0]*cell[1] for cell in cells if cell[0] >= .3]
-                v = sum(on)/len(on)*fade
-                if v < .04:
-                    out.append(" ")
-                    continue
-                ch = self.chars[0] if top and bot else self.chars[1] if top else self.chars[2]
-                out.append(self.color(v) + ch)
-        msg = status[:size.columns-1]
-        out.append("\033[%d;1H\033[0m\033[2K" % (y0+height+2))
-        if msg and status_alpha*fade > .05:
-            out.append(" "*((size.columns-len(msg))//2) + self.color(.6*status_alpha*fade) + msg)
-        sys.stdout.write("".join(out) + "\033[0m")
-        sys.stdout.flush()
-
-
-def play(args=None, ready=None, status=None, only_shimmer=False):
-    speed = getattr(args, "speed", 1.0) or 1.0
-    size = shutil.get_terminal_size()
-    if size.columns < 50 or size.lines < 24:
-        raise SystemExit("терминал мал: нужно хотя бы 50x24")
-    screen = Screen(getattr(args, "ascii", False))
-    say = lambda: status() if status else ""
-    intro, period, ramp = 2.5, 2.6, 1.2
-    start = time.monotonic()
-    end = None                 # момент начала затухания
-    buf = {}
-    screen.open()
-    try:
-        while True:
-            t = (time.monotonic() - start)*speed + (intro if only_shimmer else 0)
-            buf = {}
-            chevron(buf, BIG, t - .1)
-            chevron(buf, SMALL, t - .55)
-            word(buf, t - 1.2)
-            s = t - intro
-            if s > 0:
-                amount = ease(s/ramp)          # перелив нарастает постепенно
-                center = -18 + 80*((s % period)/period)
-                for (i, j), (c, v) in buf.items():
-                    shine = math.exp(-((i*(.67 if TTYMODE else 1) + j*(.8 if TTYMODE else .6) - center)/7)**2)
-                    target = .55 + .45*shine
-                    buf[i, j] = (c, v + (target - v)*amount)
-            done = ready() if ready else t > 7
-            if only_shimmer and done and t > intro + 1.5:
-                screen.draw(buf, say(), 1)
-                break                  # без затухания
-            if not only_shimmer and end is None and done and t > intro:
-                # если перелив идёт, даём полосе дойти до края
-                end = intro + math.ceil(max(s, 0)/period)*period if s > ramp else t
-            fade = 1 - ease((t - end - .3)/.7) if end is not None else 1
-            screen.draw(buf, say(), ease((t-1.6)/.8), fade)
-            if end is not None and t > end + 1.05:
-                break
-            time.sleep(1/30)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        screen.close()
-
-
 # ═══════════════════════ цвета и сетка ═══════════════════════
-BG, WIN, FIELD, LINE, DIM, TEXT, HEAD, WHITE, DARK = 10, 18, 40, 80, 115, 190, 215, 235, 15
+BG, WIN, INPUT, LINE, DIM, TEXT, HEAD, WHITE, DARK = 0, 0, 40, 80, 115, 190, 215, 235, 0
+FIELD = WHITE           # плашка выбранной строки: серый текст на ней становится чёрным
 VT = os.environ.get("TERM") == "linux"
 # 16 оттенков консоли; фоном могут быть только номера 0–7
-PALETTE = [10, 18, 40, 80, 115, 190, 215, 235, 55, 68, 95, 135, 160, 205, 225, 245]
+PALETTE = [0, 18, 40, 80, 115, 190, 215, 235, 55, 68, 95, 135, 160, 205, 225, 245]
 
 
 # Цветной текст ("rrggbb") нужен только установщику. Он перечисляет здесь до восьми цветов,
@@ -261,32 +55,98 @@ class Grid:
     def put(self, x, y, s, fg=TEXT, bg=None):
         for i, ch in enumerate(s):
             if 0 <= x+i < self.w and 0 <= y < self.h:
-                self.c[y][x+i] = (ch, fg, self.c[y][x+i][2] if bg is None else bg)
+                back = self.c[y][x+i][2] if bg is None else bg
+                front = DARK if back == FIELD and isinstance(fg, int) else fg
+                self.c[y][x+i] = (ch, front, back)
 
 
-def logo(g, cols):
-    """Две горы и надпись в шапке."""
-    if TTYMODE:
-        x0 = (cols - 73) // 2
-        for r in range(7):
-            for i in range(22):
-                if max(coverage(BIG, i, r, .68), coverage(SMALL, i, r, .68)) >= .5:
-                    g.put(x0+i, 1+r, "█", WHITE)
-        for _, i, r in tty_word():
-            g.put(x0+25+i, 2+r, "█", WHITE)
-        return
-    k = 7*2/22
-    x0 = (cols - 56) // 2
-    shapes = [[(x*k, y*k) for x, y in p] for p in (BIG, SMALL)]
-    pix = {(i, j) for j in range(14) for i in range(21)
-           if any(inside(p, i+.5, j+.5) for p in shapes)}
-    x = 24
-    for glyph in FONT:
-        pix |= {(x+i, 4+j) for j, row in enumerate(glyph) for i, c in enumerate(row) if c == "#"}
-        x += len(glyph[0]) + 2
-    for i, j in pix:
-        top, bot = (i, j//2*2) in pix, (i, j//2*2+1) in pix
-        g.put(x0+i, 1+j//2, "█" if top and bot else "▀" if top else "▄", WHITE)
+LETTERS = (  # ARVEN из «#»
+    (" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"),
+    ("#### ", "#   #", "#   #", "#### ", "# #  ", "#  # ", "#   #"),
+    ("#   #", "#   #", "#   #", "#   #", "#   #", " # # ", "  #  "),
+    ("#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#####"),
+    ("#   #", "##  #", "##  #", "# # #", "#  ##", "#  ##", "#   #"),
+)
+
+
+def chevrons():
+    """(x от центра, y) двух гор. левая половина — зеркало правой."""
+    cells = set()
+    for top, rows in ((0, 7), (4, 5)):
+        for i in range(rows):
+            for x in range(max(0, 2*i-3), 2*i+2):
+                cells |= {(x, top+i), (-x-1, top+i)}
+    return cells
+
+
+CHEVRONS = chevrons()
+BORN = None
+
+
+def logo(g, cols, top=0):
+    """анимированные горы и ARVEN, 60x9."""
+    global BORN
+    now = time.monotonic()
+    BORN = now if BORN is None else BORN
+    t = now - BORN
+    x0 = (cols - 60) // 2
+    for x, y in CHEVRONS:
+        side = x if x >= 0 else -x-1
+        if 8-y < t*12:                          # горы растут снизу вверх
+            wave = .5 + .5*math.sin(t*2.4 + y*.75 + side*.12)
+            spark = (side*37 + y*91 + int(t*5)*53) % 29
+            ch = "@" if spark == 0 else "+x%##"[min(4, int(wave*5))]
+            g.put(x0+14+x, top+y, ch, round(235*(.35 + .65*wave)))
+    sweep = (t*16) % 70 - 10                    # блик по буквам
+    for k, glyph in enumerate(LETTERS):
+        if t > .5 + k*.12:
+            for r, row in enumerate(glyph):
+                for i, c in enumerate(row):
+                    if c == "#":
+                        shine = math.exp(-((k*6 + i + r - sweep)/3)**2)
+                        g.put(x0+31+k*6+i, top+r, "#", round(235*min(1, .85 - r*.05 + shine*.3)))
+    if t > 1.2:
+        g.put(x0+31, top+8, "установщик системы", DIM)
+
+
+def play(args=None, ready=None, status=None, only_shimmer=False):
+    """заставка: логотип по центру и строка состояния, пока не ready()."""
+    size = tuple(shutil.get_terminal_size())
+    if size[0] < 62 or size[1] < 13:
+        raise SystemExit("терминал мал: нужно хотя бы 62x13")
+    if VT:
+        sys.stdout.write("".join("\033]P%X%02x%02x%02x" % (i, v, v, v) for i, v in enumerate(PALETTE)))
+    sys.stdout.write("\033[?1049h\033[?25l\033[0m\033[2J")
+    start, last = time.monotonic(), None
+    try:
+        while True:
+            g = Grid(*tuple(shutil.get_terminal_size()))
+            top = max(0, (g.h - 12) // 2)
+            logo(g, g.w, top)
+            msg = status() if status else ""
+            g.put(max(0, (g.w - len(msg)) // 2), top+11, msg, DIM)
+            out = []
+            for y, row in enumerate(g.c):
+                if last and len(last) == len(g.c) and last[y] == row:
+                    continue
+                out.append("\033[%d;1H" % (y+1))
+                color = None
+                for ch, fg, bg in (row[:-1] if y == g.h-1 else row):
+                    if (fg, bg) != color:
+                        color = (fg, bg)
+                        out.append(sgr(fg, bg))
+                    out.append(ch.translate(SAFE) if VT else ch)
+            sys.stdout.write("".join(out))
+            sys.stdout.flush()
+            last = g.c
+            if time.monotonic() - start > 2.2 and (ready() if ready else True):
+                return
+            time.sleep(1/20)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.stdout.write("\033[0m\033[?25h\033[?1049l" + ("\033]R\033[2J\033[H" if VT else ""))
+        sys.stdout.flush()
 
 
 # ═══════════════════════════ система ═══════════════════════════
@@ -427,7 +287,7 @@ def lerp(a, b, k):
 
 
 class UI:
-    """серое окно с плавными переходами."""
+    """чёрный экран, серое окно, плавные переходы."""
 
     title = "подключение к интернету"
 
@@ -447,7 +307,7 @@ class UI:
         sys.stdout.write("\033[0m\033[?25h\033[?1049l" + ("\033]R\033[2J\033[H" if VT else ""))
         sys.stdout.flush()
 
-    def frame(self, page, width=70, height=18, note=""):
+    def frame(self, page, width=78, height=22, note=""):
         """Пустой экран с логотипом и окном. Возвращает холст и место окна."""
         now = time.monotonic()
         size = tuple(shutil.get_terminal_size())
@@ -484,8 +344,8 @@ class UI:
             y += 1
         y += 1
         if field is not None:
-            g.put(x, y, " "*w, TEXT, FIELD)
-            g.put(x+1, y, field[-(w-3):] + ("▌" if int(now*2) % 2 == 0 else ""), WHITE)
+            g.put(x, y, " "*w, TEXT, INPUT)
+            g.put(x+1, y, field[-(w-3):] + ("▌" if int(now*2) % 2 == 0 else ""), WHITE, INPUT)
             y += 2
         room = max(1, wy+wh-3 - y)
         top = max(0, sel - room + 1)
@@ -497,6 +357,8 @@ class UI:
         for j, line in enumerate(textwrap.wrap(error, w)[:2]):
             g.put(x, wy+wh-3+j, line, WHITE)
 
+        hint = "↑/↓ выбор  ·  enter — дальше  ·  ctrl+c — выход"
+        g.put((g.w - len(hint)) // 2, g.h-1, hint, DIM)    # последняя строка
         self.flush(g)
 
     def flush(self, g):

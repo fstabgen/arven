@@ -58,7 +58,7 @@ class App(get.UI):
     def screen(self, page, hint, width=100, height=30):
         """окно как у get.py, только больше. возвращает холст и поле внутри окна."""
         g, wx, wy, ww, wh = self.frame(page, width, height, NOTE)
-        g.put(wx+3, wy+wh-2, hint[:ww-6], get.DIM)
+        g.put(max(0, (g.w - len(hint)) // 2), g.h-1, hint[:g.w-1], get.DIM)    # подсказки внизу
         return g, wx+3, wy+2, ww-6, wh-5
 
     def events(self, draw):
