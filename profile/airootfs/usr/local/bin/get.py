@@ -186,7 +186,7 @@ def play(args=None, ready=None, status=None, only_shimmer=False):
     speed = getattr(args, "speed", 1.0) or 1.0
     size = shutil.get_terminal_size()
     if size.columns < 50 or size.lines < 24:
-        raise SystemExit("Терминал мал: нужно хотя бы 50x24")
+        raise SystemExit("терминал мал: нужно хотя бы 50x24")
     screen = Screen(getattr(args, "ascii", False))
     say = lambda: status() if status else ""
     intro, period, ramp = 2.5, 2.6, 1.2
@@ -284,7 +284,7 @@ def logo(g, cols):
 
 # ═══════════════════════════ система ═══════════════════════════
 def run(*cmd, timeout=30):
-    """(код, вывод). Никогда не спрашивает ничего с клавиатуры."""
+    """(код, вывод). никогда не спрашивает ничего с клавиатуры."""
     try:
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=timeout)
@@ -377,16 +377,16 @@ def connect_wifi(iface, ssid, password, hidden=False):
     """None — успех, иначе текст ошибки."""
     if DEMO:
         time.sleep(1.5)
-        return None if password != "wrong" else "Неверный пароль"
+        return None if password != "wrong" else "неверный пароль"
     cmd = ["iwctl"] + (["--passphrase", password] if password else [])
     cmd += ["station", iface, "connect-hidden" if hidden else "connect", ssid]
     if run(*cmd)[0] != 0:
-        return "Не удалось подключиться. Проверьте пароль и сигнал."
+        return "не удалось подключиться. проверьте пароль и сигнал."
     return None if wait_online(20) else "Wi-Fi подключён, но интернета нет."
 
 
 def clone(state):
-    """Две попытки. Пишет прогресс в state, ошибку — в LOG."""
+    """две попытки. пишет прогресс в state, ошибку — в LOG."""
     for n in range(1, ATTEMPTS+1):
         state["line"] = "клонирую arven, попытка %d из %d" % (n, ATTEMPTS)
         if DEMO:
@@ -420,9 +420,7 @@ def lerp(a, b, k):
 
 
 class UI:
-    """Серое окно с плавными переходами."""
-
-    title = "Подключение к интернету"
+    """серое окно с плавными переходами."""
 
     def open(self):
         self.fd = sys.stdin.fileno()
@@ -461,7 +459,7 @@ class UI:
         for y in range(wy+1, wy+wh-1):
             g.put(wx, y, "│", LINE)
             g.put(wx+ww-1, y, "│", LINE)
-        g.put(wx+2, wy, " %s " % self.title, WHITE)
+        g.put(wx+2, wy, " подключение к интернету ", WHITE)
         x, y, w = wx+4, wy+2, ww-8
         for line in textwrap.wrap(text, w):
             g.put(x, y, line, HEAD)
@@ -526,8 +524,8 @@ class UI:
                        "down" if c == "\t" else c)
         return out
 
-    def menu(self, page, text, items, error="", sel=0, esc=False):
-        """Номер пункта; с esc=True клавиша Esc возвращает None."""
+    def menu(self, page, text, items, error=""):
+        sel = 0
         while True:
             self.draw(page, text, items, sel, error=error)
             for k in self.keys():
@@ -535,14 +533,12 @@ class UI:
                     sel = (sel + (1 if k == "down" else -1)) % len(items)
                 elif k == "enter":
                     return sel
-                elif k == "esc" and esc:
-                    return None
 
     def ask(self, page, text, secret=False):
-        """Строка ввода; None — Esc."""
+        """строка ввода; None — Esc."""
         buf = ""
         while True:
-            self.draw(page, text + "  (Enter — дальше, Esc — назад)",
+            self.draw(page, text + "  (enter — дальше, esc — назад)",
                       field="•"*len(buf) if secret else buf)
             for k in self.keys():
                 if k == "enter":
@@ -555,7 +551,7 @@ class UI:
                     buf += k
 
     def wait(self, page, text, func, *args):
-        """Выполняет func в фоне, пока крутится индикатор."""
+        """выполняет func в фоне, пока крутится индикатор."""
         box = {}
 
         def work():
@@ -580,48 +576,48 @@ def network_menu(ui, error):
         wifi = ["wlan0"] if DEMO else interfaces()[1]
         iface = wifi[0] if wifi else None
         if iface and nets is None:
-            nets = ui.wait("scan", "Включаю %s и ищу сети" % iface, scan_wifi, iface)
+            nets = ui.wait("scan", "включаю %s и ищу сети" % iface, scan_wifi, iface)
         nets = nets or []
         items = ["%s  (%s)" % (n, "открытая" if sec == "open" else sec) for n, sec in nets]
-        extra = (["Обновить список", "Скрытая сеть"] if iface else []) + \
-                ["Проверить подключение (кабель)", "Выйти в консоль"]
-        text = "Выберите сеть Wi-Fi:" if iface else \
-               "Wi-Fi адаптер не найден. Подключите сетевой кабель или USB-модем."
+        extra = (["обновить список", "скрытая сеть"] if iface else []) + \
+                ["проверить подключение (кабель)", "выйти в консоль"]
+        text = "выберите сеть Wi-Fi:" if iface else \
+               "Wi-Fi адаптер не найден. подключите сетевой кабель или USB-модем."
         i = ui.menu("list", text, items + extra, error)
         error = ""
         if i < len(nets):
             ssid, sec = nets[i]
             if sec not in ("psk", "open"):
-                error = "Сеть %s не поддерживается меню, используйте iwctl." % sec
+                error = "сеть %s не поддерживается меню, используйте iwctl." % sec
                 continue
-            pw = ui.ask("password", "Пароль для «%s»:" % ssid, True) if sec == "psk" else ""
+            pw = ui.ask("password", "пароль для «%s»:" % ssid, True) if sec == "psk" else ""
             if pw is None:
                 continue
-            error = ui.wait("connect", "Подключаюсь к %s" % ssid, connect_wifi, iface, ssid, pw)
+            error = ui.wait("connect", "подключаюсь к %s" % ssid, connect_wifi, iface, ssid, pw)
             if error is None:
                 return True
             continue
         choice = extra[i - len(nets)]
-        if choice == "Обновить список":
+        if choice == "обновить список":
             nets = None
-        elif choice == "Скрытая сеть":
-            ssid = ui.ask("ssid", "Имя сети:")
-            pw = ui.ask("password", "Пароль (пусто, если сеть открытая):", True) if ssid else None
+        elif choice == "скрытая сеть":
+            ssid = ui.ask("ssid", "имя сети:")
+            pw = ui.ask("password", "пароль (пусто, если сеть открытая):", True) if ssid else None
             if pw is None:
                 continue
-            error = ui.wait("connect", "Подключаюсь к %s" % ssid, connect_wifi, iface, ssid, pw, True)
+            error = ui.wait("connect", "подключаюсь к %s" % ssid, connect_wifi, iface, ssid, pw, True)
             if error is None:
                 return True
-        elif choice.startswith("Проверить"):
-            if ui.wait("check", "Проверяю подключение", wait_online, 5) or DEMO:
+        elif choice.startswith("проверить"):
+            if ui.wait("check", "проверяю подключение", wait_online, 5) or DEMO:
                 return True
-            error = "Интернета пока нет."
+            error = "интернета пока нет."
         else:
             return False
 
 
 def animate(job, status, **kw):
-    """Заставка, пока работает поток job."""
+    """заставка, пока работает поток job."""
     try:
         play(argparse.Namespace(speed=1.0), ready=lambda: not job.is_alive(), status=status, **kw)
     except SystemExit as e:             # маленький терминал
@@ -641,15 +637,20 @@ def main():
         try:
             fd = os.open("/dev/tty", os.O_RDWR)
         except OSError:
-            sys.exit("Нет терминала.")
+            sys.exit("нет терминала.")
         os.dup2(fd, 0)
     if not DEMO:
         if os.geteuid() != 0:
-            sys.exit("Запустите от root (или посмотрите с --demo).")
+            sys.exit("запустите от root (или посмотрите с --demo).")
         missing = [c for c in ("git", "iwctl") if not shutil.which(c)]
         if missing:
-            sys.exit("Не хватает программ: " + ", ".join(missing))
+            sys.exit("не хватает программ: " + ", ".join(missing))
         set_font()
+    try:
+        input("\nнажмите enter, чтобы запустить установщик ")
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return
     os.makedirs(CACHE, exist_ok=True)
 
     found, state, error = {}, {}, ""
@@ -664,7 +665,7 @@ def main():
                 ui.open()
                 try:
                     if not network_menu(ui, error):
-                        print_after = "Вы в консоли. Повторный запуск: python3 get.py"
+                        print_after = "вы в консоли. повторный запуск: python3 get.py"
                         break
                 finally:
                     ui.close()
@@ -676,22 +677,22 @@ def main():
                 print_after = ""
                 break
             connected = False
-            error = "Клонировать не удалось: %s. Подробности: %s" % (state["error"], LOG)
+            error = "клонировать не удалось: %s. подробности: %s" % (state["error"], LOG)
     except KeyboardInterrupt:
         p = state.get("proc")
         if p and p.poll() is None:
             p.kill()
-        sys.exit("\nПрервано.")
+        sys.exit("\nпрервано.")
 
     if print_after:
         print(print_after)
         return
     if DEMO:
-        print("Демо: здесь запустился бы %s" % INSTALLER)
+        print("демо: здесь запустился бы %s" % INSTALLER)
         return
     path = os.path.join(DEST, INSTALLER)
     if not os.path.isfile(path):
-        sys.exit("Репозиторий скачан, но в нём нет %s (%s)." % (INSTALLER, DEST))
+        sys.exit("репозиторий скачан, но в нём нет %s (%s)." % (INSTALLER, DEST))
     os.chdir(DEST)
     sys.stdout.flush()
     os.execv(sys.executable, [sys.executable, path] + rest)
