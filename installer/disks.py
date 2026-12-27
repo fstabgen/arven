@@ -248,6 +248,8 @@ def problems(disks, loader, bios=False):
     root, efi = by_mount.get("/"), by_mount.get("efi")
     if not root:
         found.append("не назначен раздел для /")
+    elif not root["format"]:
+        found.append("раздел для / нужно отформатировать")
     elif root["size"] < MIN_ROOT:
         found.append("для / нужно не меньше " + human(MIN_ROOT))
     if bios:

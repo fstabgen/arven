@@ -7,8 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from installer import disks as d, install as inst, progress as pr, software as sw  # noqa: E402
-from installer.snake import Snake  # noqa: E402
+from installer import cache, disks as d, install as inst, progress as pr, software as sw  # noqa: E402
+from installer.tetris import Game  # noqa: E402
 
 
 def make(bios=False, loader="systemd-boot", desktop="Arven Desktop", chosen=None, runner=None):
@@ -123,15 +123,21 @@ class Bios(unittest.TestCase):
 
 
 class Extras(unittest.TestCase):
-    def test_snake(self):
-        game = Snake(10, 5, random.Random(1))
-        game.food = (5, 2)
-        game.turn("left")                       # развернуться в себя нельзя
-        game.step()
-        self.assertEqual((game.score, len(game.body), game.dead), (1, 4, False))
-        for _ in range(10):
-            game.step()
-        self.assertTrue(game.dead)
+    def test_tetris(self):
+        game = Game(10, random.Random(1))
+        game.board[9] = [1] * 4 + [0] * 4 + [1] * 2
+        game.shape, game.x, game.y = ["1111"], 4, 0
+        game.key(" ")
+        self.assertEqual((game.lines, game.score, game.best, any(game.board[9])), (1, 100, 100, False))
+        game.key("p")
+        x = game.x
+        game.key("left")
+        self.assertEqual(game.x, x)             # на паузе не двигается
+        game.key("p")
+        while not game.over:
+            game.key(" ")
+        game.key("enter")
+        self.assertEqual((game.score, game.over, game.best >= 100), (0, False, True))
 
     def test_mountain(self):
         flat, full = pr.mountain(72, 7, 0), pr.mountain(72, 7, 1)
@@ -139,9 +145,6 @@ class Extras(unittest.TestCase):
         self.assertEqual(max(full), 7)
         self.assertAlmostEqual(full.index(7) / 71, pr.SUMMIT, delta=0.03)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class RealFiles(unittest.TestCase):
@@ -178,3 +181,86 @@ class RealFiles(unittest.TestCase):
             for _ in range(2):
                 state, _log = run(self.install(root))
                 self.assertIsNone(state["error"])
+
+
+class Answers(unittest.TestCase):
+    ANSWERS = {"user": "ignat", "host": "arven", "timezone": "UTC", "desktop": "Arven Desktop", "wm": None,
+               "aur": "yay", "software": {"Firefox", "btop"},
+               "passwords": {"root": "r00t-secret", "user": "user-secret"}}
+
+    def test_roundtrip_keeps_only_hashes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder, "answers.json"))
+            cache.save(path, self.ANSWERS)
+            self.assertNotIn("secret", Path(path).read_text())
+            self.assertEqual(Path(path).stat().st_mode & 0o777, 0o600)
+            loaded = cache.load(path)
+            self.assertEqual(loaded["software"], {"Firefox", "btop"})
+            self.assertTrue(loaded["passwords"]["root"].startswith("$6$"))
+            job = make()
+            job.p = job.p._replace(passwords=loaded["passwords"])
+            _state, log = run(job)
+            self.assertIn("chpasswd -e", log)
+            self.assertNotIn("$6$", log)
+            cache.forget(path)
+            self.assertIsNone(cache.load(path))
+
+    def test_broken_cache_is_ignored(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "answers.json")
+            for text in ("", "[]", '{"desktop": "нет такого"}'):
+                path.write_text(text)
+                self.assertIsNone(cache.load(str(path)))
+
+    def test_reason(self):
+        lines = ["downloading...", "error: failed retrieving file 'x'", "==> ERROR: Failed to install packages"]
+        self.assertIn("failed retrieving", inst.reason(lines))
+        self.assertIn("==> ERROR", inst.reason(lines))
+        self.assertEqual(inst.reason(["a", "b"]), "a | b")
+
+
+class Leftovers(unittest.TestCase):
+    """EFI-раздел с прошлой установки, ядра на нём уже лежат."""
+
+    def install(self, keep_linux):
+        before = d.demo()
+        old = d.create(before[0], *d.free_regions(before[0])[0])
+        old.update(new=False, fs="ext4")
+        disks = d.snapshot(before)
+        d.assign(disks, disks[0]["parts"][0], "efi")
+        if keep_linux:
+            d.assign(disks, d.create(disks[1], *self.blank(disks[1])), "/")
+        else:
+            d.assign(disks, disks[0]["parts"][-1], "/")
+        job = make(chosen={"Firefox"})
+        job.p = job.p._replace(disks=disks, before=before)
+        peek = tempfile.mkdtemp()
+        Path(peek, "intel-ucode.img").write_text("x")
+        old_dir, inst.ESP_PEEK = inst.ESP_PEEK, peek
+        self.addCleanup(setattr, inst, "ESP_PEEK", old_dir)
+        return run(job)
+
+    @staticmethod
+    def blank(disk):
+        d.new_table(disk)
+        return d.free_regions(disk)[0]
+
+    def test_own_leftovers_are_removed(self):
+        state, log = self.install(keep_linux=False)
+        self.assertIsNone(state["error"])
+        self.assertLess(log.index("rm -f /mnt/boot/intel-ucode.img"), log.index("pacstrap"))
+
+    def test_another_linux_stops_before_writing(self):
+        state, log = self.install(keep_linux=True)
+        self.assertIn("GRUB", state["error"])
+        for text in ("sgdisk", "mkfs", "rm -f /mnt/boot"):
+            self.assertNotIn(text, log)
+
+    def test_resources(self):
+        disks = d.suggest(d.demo())
+        self.assertEqual(inst.resource_warnings(disks, "Arven Desktop", 5, 8 * d.GiB), [])
+        self.assertEqual(len(inst.resource_warnings(disks, "GNOME", 600, d.GiB)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

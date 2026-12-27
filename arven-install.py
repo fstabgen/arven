@@ -22,11 +22,12 @@ sys.path[:0] = [HERE, os.path.join(HERE, "profile", "airootfs", "usr", "local", 
 
 import get                              # noqa: E402
 from installer import accounts          # noqa: E402
+from installer import cache             # noqa: E402
 from installer import desktops          # noqa: E402
 from installer import disks as d        # noqa: E402
 from installer import install as inst       # noqa: E402
 from installer import progress as pr        # noqa: E402
-from installer.snake import Snake           # noqa: E402
+from installer import tetris               # noqa: E402
 from installer import software as sw    # noqa: E402
 
 PLAN = os.path.join(os.environ.get("ARVEN_CACHE", "/tmp/arven"), "plan.json")
@@ -36,6 +37,7 @@ SLOTS = (("/", "/ (система)", True), ("efi", "EFI (загрузка)", Tr
 NOTE = "пробный режим"
 LOG = os.path.join(os.path.dirname(PLAN), "install.log")
 TIP_SECONDS = 10
+ANSWERS = os.path.join(os.path.dirname(PLAN), "answers.json")
 
 
 def short(path):
@@ -577,6 +579,9 @@ class App(get.UI):
     # ─────────────────────────── проверка ──────────────────────────
     def report(self, loader):
         lines = [("! " + text, get.WHITE) for text in d.warnings(self.disks, self.before, loader)]
+        count = len([s for s in sw.SOFTWARE if s.name in self.chosen and not s.builtin])
+        lines += [("! " + text, get.WHITE) for text in
+                  inst.resource_warnings(self.disks, self.desktop, count, inst.memory_size())]
         if self.bios:
             lines.append(("! в настройках BIOS поставьте загрузку с %s" % d.root_disk(self.disks)["path"], get.WHITE))
         look = self.desktop + (" на " + self.wm if self.wm else "")
@@ -608,6 +613,9 @@ class App(get.UI):
                 return "back"
             loader = ("systemd-boot", "grub")[index]
         self.loader = loader
+        cache.save(ANSWERS, {"user": self.user, "host": self.host, "timezone": self.timezone,
+                             "passwords": self.passwords, "desktop": self.desktop, "wm": self.wm,
+                             "aur": self.aur, "software": self.chosen})
         lines = self.report(loader)
         os.makedirs(os.path.dirname(PLAN), exist_ok=True)
         with open(PLAN, "w", encoding="utf-8") as file:
@@ -653,7 +661,7 @@ class App(get.UI):
         job = inst.Install(plan, inst.Runner(self.real, LOG, delay=delay))
         state = inst.new_state(job)
         self.written = self.real
-        view = {"game": None, "tick": 0.0, "grown": None, "ask": False, "start": time.monotonic(), "end": None}
+        view = {"playing": False, "game": None, "tick": 0.0, "grown": None, "ask": False, "start": time.monotonic(), "end": None}
         tips = pr.tips(self.desktop, self.wm)
 
         def interrupt(*_):
@@ -664,7 +672,6 @@ class App(get.UI):
         worker.start()
         try:
             for key in self.events(lambda: self.draw_install(job, state, view, tips)):
-                game = view["game"]
                 if view["ask"]:
                     if key in ("y", "н"):
                         job.r.cancel()
@@ -672,17 +679,21 @@ class App(get.UI):
                 elif state["finished"]:
                     if key == "enter":
                         break
-                elif game and key in ("up", "down", "left", "right"):
-                    game.turn(key)
-                elif game and key == " " and game.dead:
-                    game.restart()
-                elif game and key == "esc":
-                    view["game"] = None
+                elif view["playing"]:
+                    if key in ("esc", "q", "й", "g", "п"):
+                        view["playing"] = False       # партия сохраняется
+                    else:
+                        view["game"].key(key)
                 elif key in ("g", "п"):
-                    view["game"] = None if game else Snake(min(32, (self.size[0] - 14) // 2), 11)
+                    rows = self.size[1]
+                    window = min(30, rows - 11 if rows >= 29 else rows - 1)
+                    view["game"] = view["game"] or tetris.Game(max(10, min(18, window - 5)))
+                    view["playing"] = True
         finally:
             signal.signal(signal.SIGINT, previous)
         self.result = state["error"]
+        if self.real and state["finished"] and not state["error"]:
+            cache.forget(ANSWERS)
         return "quit"
 
     def draw_percent(self, g, x, y, width, value):
@@ -710,11 +721,11 @@ class App(get.UI):
         now = time.monotonic()
         over, error = state["finished"], state["error"]
         if over:
-            view["game"], view["end"] = None, view["end"] or now
-        hint = "Enter выйти" if over else "g змейка · ctrl+c прервать"
-        if view["game"]:
-            hint = "стрелки поворот · пробел заново · Esc к установке"
-        g, x, y, width, height = self.screen("install-game" if view["game"] else "install", hint)
+            view["playing"], view["end"] = False, view["end"] or now
+        hint = "Enter выйти" if over else "g тетрис · ctrl+c прервать"
+        if view["playing"]:
+            hint = "←→ двигать · ↑ повернуть · пробел сброс · p пауза · Esc к установке"
+        g, x, y, width, height = self.screen("install-game" if view["playing"] else "install", hint)
         height += 2                                 # подсказки внизу экрана, место в окне свободно
         value = inst.progress(state)
         step = state["steps"][state["step"]]
@@ -722,11 +733,10 @@ class App(get.UI):
         if over:
             title = "установка не удалась" if error else \
                     "готово! система установлена" if self.real else "репетиция окончена, ничего не записано"
-        g.put(x, y, title[:width], get.WHITE)
-        if view["game"]:
-            self.draw_percent(g, x, y + 1, width, value)
-            self.draw_snake(g, x, y + 3, width, view, now)
+        if view["playing"]:
+            self.draw_tetris(g, x, y - 1, width, view, state, value, now)
         else:
+            g.put(x, y, title[:width], get.WHITE)
             if step.quick and not over or error and not view["grown"]:
                 self.draw_percent(g, x, y + 7, width, value)
             else:
@@ -738,10 +748,10 @@ class App(get.UI):
             if view["grown"]:
                 g.put(x + width - 4, y + 10, "%3d%%" % int(value * 100), get.HEAD)
         if error:
-            text = textwrap.wrap(error, width)[:4] + ["журнал: " + LOG]
+            text = textwrap.wrap(error, width)[:8] + ["журнал: " + LOG]
             for row, line in enumerate(text, y + 12):
                 g.put(x, row, line, get.WHITE)
-        elif not view["game"]:
+        elif not view["playing"]:
             if over and job.failed:
                 label = "не всё поставилось"
                 tip = "%s. команды для повтора в ~/arven-retry.sh" % ", ".join(name for name, _ in job.failed)
@@ -753,40 +763,86 @@ class App(get.UI):
                 g.put(x, row, line, get.HEAD)
         if view["ask"] and not over:
             g.put(x, y + height - 1, "прервать установку? y — да, другая клавиша — нет"[:width], get.WHITE)
-        elif not over and not view["game"]:
+        elif not over and not view["playing"]:
             g.put(x, y + height - 1, job.r.line[:width], get.DIM)
         return g
 
-    def draw_snake(self, g, x, y, width, view, now):
+    def draw_tetris(self, g, x, y, width, view, state, value, now):
+        """слева следующая фигура и ход установки, в середине стакан, справа очки."""
         game = view["game"]
-        if now - view["tick"] >= max(0.07, 0.16 - game.score * 0.004):
+        if not game.paused and not game.over and now - view["tick"] >= game.delay():
             view["tick"] = now
-            game.step()
-        x += (width - game.width * 2 - 2) // 2
-        edge = "─" * (game.width * 2)
-        g.put(x, y, "╭" + edge + "╮", get.LINE)
-        g.put(x, y + game.height + 1, "╰" + edge + "╯", get.LINE)
-        for row in range(game.height):
-            g.put(x, y + 1 + row, "│", get.LINE)
-            g.put(x + game.width * 2 + 1, y + 1 + row, "│", get.LINE)
-        for number, (cx, cy) in enumerate(game.body):
-            g.put(x + 1 + cx * 2, y + 1 + cy, "██", get.WHITE if number == 0 else get.TEXT)
-        if game.food:
-            g.put(x + 1 + game.food[0] * 2, y + 1 + game.food[1], "██", PART_COLORS[3])
-        score = "счёт %d · рекорд %d" % (game.score, game.best)
-        if game.dead:
-            score += " · врезались! пробел — заново"
-        g.put(x, y + game.height + 2, score, get.DIM)
+            game.down()
+        h, wide = game.h, tetris.WIDTH * 2
+        x0 = x + (width - wide) // 2
+        g.put(x0 - 1, y, "┌" + "─" * wide + "┐", get.LINE)
+        g.put(x0 - 1, y + h + 1, "└" + "─" * wide + "┘", get.LINE)
+        for j, row in enumerate(game.board):
+            g.put(x0 - 1, y + 1 + j, "│", get.LINE)
+            g.put(x0 + wide, y + 1 + j, "│", get.LINE)
+            for i, tone in enumerate(row):
+                g.put(x0 + i * 2, y + 1 + j, "██" if tone else " .", tone or 40)
+        if not game.over:
+            for i, j in game.cells(game.shape, game.x, game.ghost()):
+                g.put(x0 + i * 2, y + 1 + j, "[]", get.LINE)
+            for i, j in game.cells(game.shape, game.x, game.y):
+                g.put(x0 + i * 2, y + 1 + j, "██", game.tone)
+
+        side = x0 - x - 3
+        g.put(x, y + 1, "дальше", get.DIM)
+        shape, tone = game.next
+        for i, j in game.cells(shape, 0, 0):
+            g.put(x + 9 + i * 2, y + 1 + j, "██", tone)
+        g.put(x, y + 4, ("линии %d · уровень %d" % (game.lines, game.lines // 10 + 1))[:side], get.HEAD)
+        g.put(x, y + 6, "установка", get.DIM)
+        self.draw_percent(g, x, y + 7, side, value)
+        shown = state["steps"][:state["step"] + 1][-max(1, h - 9):]
+        for row, step in enumerate(shown):
+            current = row == len(shown) - 1
+            g.put(x, y + 9 + row, ((">" if current else "+") + " " + step.title)[:side],
+                  get.WHITE if current else get.DIM)
+
+        right = x0 + wide + 4
+        g.put(right, y + 1, "очки", get.DIM)
+        g.put(right, y + 2, str(game.score), get.WHITE)
+        g.put(right, y + 4, "рекорд", get.DIM)
+        g.put(right, y + 5, str(game.best), get.WHITE)
+        if game.over or game.paused:
+            text = " конец игры " if game.over else "    пауза    "
+            g.put(x0 + tetris.WIDTH - len(text) // 2, y + h // 2, text, get.DARK, get.WHITE)
+            if game.over:
+                g.put(right, y + 7, "Enter —", get.DIM)
+                g.put(right, y + 8, "заново", get.DIM)
+
+    def restore(self):
+        """предлагает ответы прошлой попытки. True — взяли их."""
+        saved = cache.load(ANSWERS)
+        if not saved:
+            return False
+        self.title = "прошлая установка"
+        text = "использовать данные прошлой установки? пользователь %s, %s, программ: %d. диски выбираются заново." % (
+            saved["user"], saved["desktop"], len(saved["software"]))
+        if self.menu("restore", text, ["да, использовать", "нет, ввести заново"], esc=True) != 0:
+            return False
+        for key in ("user", "host", "timezone", "passwords", "desktop", "wm", "aur"):
+            setattr(self, key, saved[key])
+        self.chosen, self.touched = saved["software"], True
+        return True
 
     def run(self):
+        restored = self.restore()
         screens = (self.users_screen, self.timezone_screen, self.disks_screen, self.desktop_screen,
                    self.software_screen, self.aur_screen, self.review_screen,
                    self.install_screen)
-        step = 0
+        disks, review = screens.index(self.disks_screen), screens.index(self.review_screen)
+        step = disks if restored else 0
         while step < len(screens):
             result = screens[step]()
             if result == "quit":
                 return
+            if restored and step == disks and result == "next":
+                step, restored = review, False      # остальное уже известно
+                continue
             step = max(0, step + (1 if result == "next" else -1))
 
 

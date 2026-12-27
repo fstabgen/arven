@@ -12,11 +12,17 @@ import subprocess
 import time
 
 from . import desktops
+from .cache import Hashed
 from . import disks as d
 from . import software as sw
 
 MNT = "/mnt"
 TMP_SUDO = "/etc/sudoers.d/99-arven-install"
+# эти файлы на EFI-разделе pacman откажется перезаписывать
+BOOT_FILES = ("vmlinuz-linux", "initramfs-linux.img", "initramfs-linux-fallback.img", "intel-ucode.img",
+              "amd-ucode.img")
+LINUX_FS = ("ext4", "ext3", "btrfs", "xfs", "f2fs", "crypto_LUKS", "LVM2_member")
+ESP_PEEK = "/run/arven-esp"
 NEEDED = ("lsblk", "sgdisk", "sfdisk", "wipefs", "partprobe", "udevadm", "mkfs.ext4", "mkfs.fat", "mkfs.btrfs",
           "mkswap", "pacstrap", "genfstab", "arch-chroot", "curl")
 
@@ -29,10 +35,18 @@ class InstallError(Exception):
     pass
 
 
+def reason(lines):
+    """строки, объясняющие неудачу: сообщения об ошибках или хотя бы конец вывода."""
+    errors = [line.strip() for line in lines
+              if re.match(r"\s*(==> )?(error|ошибка)\b", line, re.I) or "exists in filesystem" in line]
+    return " | ".join(list(dict.fromkeys(errors))[:4] or [line.strip() for line in list(lines)[-3:]])
+
+
 class Runner:
     def __init__(self, real, log_path, delay=0.0):
         self.real, self.delay, self.log_path = real, delay, log_path
         self.line, self.proc, self.cancelled = "", None, False
+        self.recent = collections.deque(maxlen=200)     # вывод последней команды
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
 
     def log(self, text):
@@ -71,10 +85,12 @@ class Runner:
                 self.log("не вышло (код %d), пробую ещё раз" % code)
                 time.sleep(3)
         if check:
-            raise InstallError("команда завершилась с кодом %d: %s" % (code, shlex.join(argv)))
+            name = argv[2] if argv[0] == "arch-chroot" else argv[0]
+            raise InstallError("%s: код %d. %s" % (name, code, reason(self.recent) or shlex.join(argv)))
         return ""
 
     def _once(self, argv, input, capture):
+        self.recent.clear()
         env = dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8", GIT_TERMINAL_PROMPT="0")
         try:
             # своя сессия: программы не лезут в клавиатуру и не получают ctrl+c напрямую
@@ -90,11 +106,14 @@ class Runner:
             self.proc.stdin.close()
         if capture:
             out = self.proc.stdout.read().decode("utf-8", "replace")
-            self.log(self.proc.stderr.read().decode("utf-8", "replace").strip())
+            errors = self.proc.stderr.read().decode("utf-8", "replace").strip()
+            self.recent.extend(errors.splitlines())
+            self.log(errors)
             return self.proc.wait(), out
         for raw in self.proc.stdout:
             text = raw.decode("utf-8", "replace").rstrip()
             if text:
+                self.recent.append(text.split("\r")[-1])
                 self.log(text.split("\r")[-1])
         return self.proc.wait(), ""
 
@@ -106,6 +125,29 @@ class Runner:
             with open(path, "a" if append else "w", encoding="utf-8") as file:
                 file.write(text)
             os.chmod(path, mode)
+
+
+def resource_warnings(disks, desktop, programs, memory):
+    """хватит ли памяти и места. только советы: установку они не запрещают."""
+    heavy = desktop in ("GNOME", "KDE Plasma")
+    found = []
+    if memory and memory < 1.8 * d.GiB:
+        found.append("оперативки всего %s: установка или сборка программ могут не пройти" % d.human(memory))
+    elif memory and heavy and memory < 3.6 * d.GiB:
+        found.append("оперативки %s: для %s это мало" % (d.human(memory), desktop))
+    need = int((8 + (6 if heavy else 3) + 0.6 * programs) * d.GiB)
+    root = next((p for disk in disks for p in disk["parts"] if p["mount"] == "/"), None)
+    if root and root["size"] < need:
+        found.append("на / всего %s, а с выбранным лучше иметь от %s" % (d.human(root["size"]), d.human(need)))
+    return found
+
+
+def memory_size(path="/proc/meminfo"):
+    try:
+        with open(path) as file:
+            return int(re.search(r"^MemTotal:\s+(\d+) kB", file.read(), re.M).group(1)) * 1024
+    except (OSError, AttributeError):
+        return 0
 
 
 def disk_state(disks):
@@ -144,6 +186,7 @@ class Install:
         self.p, self.r, self.rescan = plan, runner, rescan
         self.failed = []                     # [(название, команда для повтора)]
         self.touched = False                 # начали ли менять диски
+        self.stale = []                      # старые файлы ядра на EFI-разделе
         self.soft = [s for s in sw.SOFTWARE if s.name in plan.chosen and not s.builtin]
         self.item = desktops.find(plan.desktop)
         self.repo, self.aur_desktop = desktops.packages(plan.desktop, plan.wm)
@@ -183,11 +226,29 @@ class Install:
                 raise InstallError("диски изменились после составления плана. запустите установщик заново")
         self.r.run(["curl", "-fsSI", "--max-time", "10", "https://geo.mirror.pkgbuild.com"], retries=3)
         self.r.run(["timedatectl", "set-ntp", "true"], check=False)
+        self.check_esp()
 
+    def check_esp(self):
+        """systemd-boot кладёт ядра прямо на EFI-раздел, а там могли остаться чужие или старые."""
+        efi = self.mounted("efi")
+        if self.p.loader != "systemd-boot" or not efi or efi["new"] or efi["format"]:
+            return
+        self.r.run(["mount", "--mkdir", "-o", "ro", efi["path"], ESP_PEEK])
+        try:
+            self.stale = [name for name in BOOT_FILES if os.path.exists(os.path.join(ESP_PEEK, name))]
+        finally:
+            self.r.run(["umount", ESP_PEEK], check=False)
+        other = [p["path"] for disk in self.p.disks for p in disk["parts"]
+                 if p["fs"] in LINUX_FS and not p["new"] and not p["format"]]
+        if self.stale and other:
+            raise InstallError("на %s уже лежит ядро Linux, возможно от системы на %s. выберите загрузчик GRUB: "
+                               "он её не заденет" % (efi["path"], ", ".join(other)))
     def disks(self):
         self.touched = True
         for cmd in d.commands(self.p.disks, self.p.before, self.p.loader):
             self.r.run(list(cmd), input=cmd.input, retries=3 if cmd[0] == "partprobe" else 1)
+        for name in self.stale:              # других Linux нет, значит это остатки прошлой установки
+            self.r.run(["rm", "-f", MNT + "/boot/" + name])
 
     def base_packages(self):
         found = ["base", "linux", "linux-firmware", "base-devel", "sudo", "networkmanager", "git", "curl", "nano",
@@ -239,7 +300,9 @@ class Install:
     def users(self):
         p = self.p
         self.chroot("useradd", "-m", "-G", "wheel", "-s", "/bin/bash", p.user)
-        self.chroot("chpasswd", input="root:%s\n%s:%s\n" % (p.passwords["root"], p.user, p.passwords["user"]))
+        for name, password in (("root", p.passwords["root"]), (p.user, p.passwords["user"])):
+            flags = ["-e"] if isinstance(password, Hashed) else []
+            self.chroot("chpasswd", *flags, input="%s:%s\n" % (name, password))
         self.write("/etc/sudoers.d/10-wheel", "%wheel ALL=(ALL:ALL) ALL\n", mode=0o440)
         # на время установки sudo не спрашивает пароль: нужно для AUR. убирается в конце
         self.write(TMP_SUDO, "%s ALL=(ALL:ALL) NOPASSWD: ALL\n" % p.user, mode=0o440)
