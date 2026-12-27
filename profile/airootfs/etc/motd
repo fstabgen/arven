@@ -2,7 +2,3 @@ Arven Linux live
 
 если установщик закрылся: python3 /usr/local/bin/get.py
 
-подробнее на https://github.com/fstabgen/arven
-
-вы также можете установить систему вручную
-
