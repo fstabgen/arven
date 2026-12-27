@@ -640,8 +640,8 @@ class App(get.UI):
         text = "сейчас диски будут изменены, отменить это нельзя. "
         if lost:
             text += "будут стёрты: %s. " % ", ".join(line.split()[0] for line in lost)
-        answer = self.ask("confirm", text + "напишите «да», чтобы начать:")
-        return answer is not None and answer.strip().lower() == "да"
+        answer = self.ask("confirm", text + "напишите yes, чтобы начать:")
+        return answer is not None and answer.strip().lower() == "yes"
 
     def install_screen(self):
         self.title = "установка"
