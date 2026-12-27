@@ -141,7 +141,7 @@ def _s(cat, name, packages, about, source="pacman", default=False, builtin=False
 
 
 SOFTWARE = (
-    _s("браузеры", "Firefox", "firefox", "уже входит в Arven", builtin=True),
+    _s("браузеры", "Firefox", "firefox", "ставится вместе с системой", builtin=True),
     _s("браузеры", "Chromium", "chromium", "основа Chrome без служб Google"),
     _s("браузеры", "Vivaldi", "vivaldi", "браузер с массой настроек"),
     _s("браузеры", "Brave", "brave-bin", "Chromium со встроенной блокировкой рекламы", "aur"),

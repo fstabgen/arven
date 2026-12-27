@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""установщик Arven. диски, программы, помощник AUR. пока НИЧЕГО НЕ ЗАПИСЫВАЕТ.
+"""установщик Arven. пока НИЧЕГО НЕ ЗАПИСЫВАЕТ на диски и в систему.
 
     python3 arven-install.py          настоящие диски, только чтение
     python3 arven-install.py --demo   выдуманные диски
@@ -17,6 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "profile", "airootfs", "usr", "local", "bin")]
 
 import get                              # noqa: E402
+from installer import accounts          # noqa: E402
+from installer import desktops          # noqa: E402
 from installer import disks as d        # noqa: E402
 from installer import software as sw    # noqa: E402
 
@@ -46,6 +48,11 @@ class App(get.UI):
         self.page_no, self.cursor = 0, 0
         self.preview = None             # предложение авторазметки, пока не принято
         self.tab, self.row = 0, 0
+        self.touched = False            # пользователь сам менял список программ
+        self.user, self.host, self.passwords = "", "arven", {}
+        self.timezone = None
+        self.desktop, self.wm = "Arven Desktop", None
+        self.kind, self.pick = 0, 0
 
     # ─────────────────────────── общее ───────────────────────────
     def screen(self, page, hint, width=100, height=30):
@@ -164,7 +171,7 @@ class App(get.UI):
 
     def draw_disks(self):
         disks = self.shown_disks()
-        hint = "↑↓ выбор · Enter действия · " + ("Esc отменить предложение" if self.preview else "Esc выход")
+        hint = "↑↓ выбор · Enter действия · " + ("Esc отменить предложение" if self.preview else "Esc назад")
         big = self.size[1] >= 29 and self.size[0] >= 76
         pages, bar, lines, picks, buttons = self.layout()
         if len(pages) > 1:
@@ -331,8 +338,8 @@ class App(get.UI):
             elif key == "esc":
                 if self.preview:
                     self.preview, self.cursor = None, 0
-                elif self.menu("quit", "выйти из установщика?", ["остаться", "выйти"], esc=True) == 1:
-                    return "quit"
+                else:
+                    return "back"
             elif key == "enter" and self.act(*picks[self.cursor]):
                 return "next"
 
@@ -340,37 +347,42 @@ class App(get.UI):
     def shown(self):
         return [s for s in sw.SOFTWARE if s.cat == sw.CATEGORIES[self.tab]]
 
+    def two_panes(self, g, x, y, width, height, tabs, tab, items, row, text_of, fg_of, details):
+        """вкладки сверху, список слева, подробности справа."""
+        cx = x
+        for i, name in enumerate(tabs):
+            g.put(cx, y, " %s " % name, get.WHITE if i == tab else get.DIM, get.FIELD if i == tab else None)
+            cx += len(name) + (3 if width >= 80 else 2)
+        g.put(x, y+1, "─" * width, get.LINE)
+        left, room = 28, height - 2
+        top = max(0, row - room + 1)
+        for line, i in enumerate(range(top, min(len(items), top + room)), y+2):
+            cur = i == row
+            text = (" ▸ " if cur else "   ") + text_of(items[i])
+            g.put(x, line, text[:left].ljust(left), get.WHITE if cur else fg_of(items[i]),
+                  get.FIELD if cur else None)
+        for line in range(y+2, y+height):
+            g.put(x+left+1, line, "│", get.LINE)
+        dx, dw = x + left + 3, width - left - 3
+        lines = []
+        for text, fg in details:
+            lines += [(piece, fg) for piece in textwrap.wrap(text, dw)] or [("", fg)]
+        for line, (text, fg) in enumerate(lines[:height - 3], y+2):
+            g.put(dx, line, text, fg)
+
     def draw_software(self):
         g, x, y, width, height = self.screen(
             "software", "←→ вкладки · ↑↓ выбор · пробел отметить · Enter дальше · Esc назад")
-        cx = x
-        for i, name in enumerate(sw.CATEGORIES):
-            g.put(cx, y, " %s " % name, get.WHITE if i == self.tab else get.DIM,
-                  get.FIELD if i == self.tab else None)
-            cx += len(name) + (3 if width >= 80 else 2)
-        g.put(x, y+1, "─" * width, get.LINE)
-        items, left, room = self.shown(), 28, height - 2
-        top = max(0, self.row - room + 1)
-        for row, i in enumerate(range(top, min(len(items), top + room)), y+2):
-            soft, cur = items[i], i == self.row
-            on = soft.name in self.chosen
-            text = "%s[%s] %s" % (" ▸ " if cur else "   ", "✓" if on else " ", soft.name)
-            fg = get.DIM if soft.builtin else get.WHITE if cur or on else get.TEXT
-            g.put(x, row, text[:left].ljust(left), fg, get.FIELD if cur else None)
-        for row in range(y+2, y+height):
-            g.put(x+left+1, row, "│", get.LINE)
-
-        # подробное описание справа
-        soft, dx = items[self.row], x + left + 3
-        dw = width - left - 3
+        items = self.shown()
+        soft = items[self.row]
         source = {"pacman": "репозитории Arch", "aur": "AUR", "flatpak": "Flatpak", "github": "GitHub"}[soft.source]
-        lines = [(soft.name, get.WHITE), ("откуда: " + source, get.DIM), ("", get.DIM)]
-        lines += [(line, get.HEAD) for line in textwrap.wrap(soft.about, dw)] + [("", get.DIM)]
-        lines += [(line, get.TEXT) for line in textwrap.wrap(soft.details, dw)]
         names = "релиз Happ" if soft.source == "github" else " ".join(soft.packages)
-        lines += [("", get.DIM)] + [(line, get.DIM) for line in textwrap.wrap("пакеты: " + names, dw)]
-        for row, (line, fg) in enumerate(lines[:height - 3], y+2):
-            g.put(dx, row, line, fg)
+        self.two_panes(
+            g, x, y, width, height, sw.CATEGORIES, self.tab, items, self.row,
+            lambda s: "[%s] %s" % ("✓" if s.name in self.chosen else " ", s.name),
+            lambda s: get.DIM if s.builtin else get.WHITE if s.name in self.chosen else get.TEXT,
+            [(soft.name, get.WHITE), ("откуда: " + source, get.DIM), ("", get.DIM), (soft.about, get.HEAD),
+             ("", get.DIM), (soft.details, get.TEXT), ("", get.DIM), ("пакеты: " + names, get.DIM)])
         g.put(x+width-13, y+height-1, ("выбрано: %d" % len(self.chosen)).rjust(13), get.DIM)
         return g
 
@@ -385,10 +397,137 @@ class App(get.UI):
                 self.row = (self.row + (1 if key == "down" else -1)) % len(items)
             elif key == " " and not items[self.row].builtin:
                 self.chosen ^= {items[self.row].name}
+                self.touched = True
             elif key == "enter":
                 return "next"
             elif key == "esc":
                 return "back"
+
+    # ─────────────────────── пользователи ──────────────────────────
+    def new_password(self, page, whose):
+        note = ""
+        while True:
+            first = self.ask(page, "%sпридумайте пароль %s:" % (note, whose), True)
+            if first is None:
+                return None
+            problem = accounts.check_password(first)
+            if not problem:
+                again = self.ask(page + "2", "повторите пароль %s:" % whose, True)
+                if again is None:
+                    return None
+                if again == first:
+                    return first
+                problem = "пароли не совпали"
+            note = problem + ". "
+
+    def new_name(self, page, text, check):
+        note = ""
+        while True:
+            name = self.ask(page, note + text)
+            if name is None:
+                return None
+            problem = check(name)
+            if not problem:
+                return name
+            note = problem + ". "
+
+    def users_screen(self):
+        self.title = "пользователи"
+        sel = 0
+        while True:
+            state = lambda key: "задан" if key in self.passwords else "не задан"
+            index = self.menu("users", "кто будет пользоваться системой?", [
+                "пароль root:         " + state("root"),
+                "имя пользователя:    " + (self.user or "не задано"),
+                "пароль пользователя: " + state("user"),
+                "имя компьютера:      " + self.host,
+                "дальше →"], sel=sel, esc=True)
+            if index is None:
+                if self.menu("quit", "выйти из установщика?", ["остаться", "выйти"], esc=True) == 1:
+                    return "quit"
+                continue
+            sel = index
+            if index in (0, 2):
+                key = "root" if index == 0 else "user"
+                password = self.new_password(key, "root" if index == 0 else "пользователя")
+                if password:
+                    self.passwords[key], sel = password, index + 1
+            elif index == 1:
+                name = self.new_name("user-name", "имя пользователя:", accounts.check_user)
+                if name:
+                    self.user, sel = name, 2
+            elif index == 3:
+                self.host = self.new_name("host", "имя компьютера:", accounts.check_host) or self.host
+            elif self.user and {"root", "user"} <= set(self.passwords):
+                return "next"
+            else:
+                self.say("users-left", "задайте пароль root, имя пользователя и его пароль.")
+
+    # ─────────────────────── часовой пояс ──────────────────────────
+    def timezone_screen(self):
+        self.title = "часовой пояс"
+        zones = accounts.timezones()
+        query, sel = "", zones.index(self.timezone) if self.timezone in zones else 0
+        while True:
+            found = accounts.search(zones, query)
+            sel = max(0, min(sel, len(found) - 1))
+            self.draw("timezone", "наберите город латиницей, например vladivostok или moscow",
+                      found or ["ничего не найдено"], sel, field=query)
+            for key in self.keys():
+                if key in ("up", "down") and found:
+                    sel = (sel + (1 if key == "down" else -1)) % len(found)
+                elif key == "enter" and found:
+                    self.timezone = found[sel]
+                    return "next"
+                elif key == "esc":
+                    return "back"
+                elif key == "back":
+                    query, sel = query[:-1], 0
+                elif len(key) == 1 and key.isprintable() and len(query) < 30:
+                    query, sel = query + key, 0
+
+    # ─────────────────────── рабочий стол ──────────────────────────
+    def draw_desktop(self):
+        g, x, y, width, height = self.screen("desktop", "←→ вкладки · ↑↓ выбор · Enter выбрать · Esc назад")
+        items = desktops.of_kind(desktops.KINDS[self.kind][0])
+        item = items[self.pick]
+        details = [(item.name, get.WHITE), (item.about, get.HEAD), ("", get.DIM), (item.details, get.TEXT),
+                   ("", get.DIM), ("страница проекта: " + item.url, get.DIM)]
+        if item.wms:
+            details.append(("работает с: " + ", ".join(item.wms), get.DIM))
+        self.two_panes(
+            g, x, y, width, height, [name for _, name in desktops.KINDS], self.kind, items, self.pick,
+            lambda i: "(%s) %s" % ("•" if i.name == self.desktop else " ", i.name),
+            lambda i: get.WHITE if i.name == self.desktop else get.TEXT, details)
+        return g
+
+    def desktop_screen(self):
+        self.title = "внешний вид системы"
+        for key in self.events(self.draw_desktop):
+            items = desktops.of_kind(desktops.KINDS[self.kind][0])
+            if key in ("left", "right"):
+                self.kind = (self.kind + (1 if key == "right" else -1)) % len(desktops.KINDS)
+                self.pick = 0
+            elif key in ("up", "down"):
+                self.pick = (self.pick + (1 if key == "down" else -1)) % len(items)
+            elif key == "esc":
+                return "back"
+            elif key == "enter":
+                item, wm = items[self.pick], None
+                if len(item.wms) == 1:
+                    wm = item.wms[0]
+                elif item.wms:
+                    index = self.menu("wm", "на каком оконном менеджере запускать %s?" % item.name,
+                                      list(item.wms), esc=True)
+                    if index is None:
+                        self.last = self.source = None
+                        continue
+                    wm = item.wms[index]
+                self.desktop, self.wm = item.name, wm
+                if not self.touched:        # у больших окружений свои программы для файлов и картинок
+                    own = item.kind == "de" and item.name != "Arven Desktop"
+                    self.chosen = {s.name for s in sw.SOFTWARE if s.builtin} if own else sw.defaults()
+                return "next"
 
     # ──────────────────────── помощник AUR ─────────────────────────
     def aur_screen(self):
@@ -406,7 +545,16 @@ class App(get.UI):
     # ─────────────────────────── проверка ──────────────────────────
     def report(self, loader):
         lines = [("! " + text, get.WHITE) for text in d.warnings(self.disks, self.before, loader)]
-        lines += [("загрузчик: %s · помощник AUR: %s" % (loader, self.aur), get.WHITE), ("", get.TEXT)]
+        look = self.desktop + (" на " + self.wm if self.wm else "")
+        repo, aur = desktops.packages(self.desktop, self.wm)
+        lines += [("пользователь: %s · компьютер: %s · пояс: %s" % (self.user, self.host, self.timezone), get.WHITE),
+                  ("внешний вид: %s · вход: %s" % (look, desktops.find(self.desktop).login), get.WHITE),
+                  ("загрузчик: %s · помощник AUR: %s" % (loader, self.aur), get.WHITE), ("", get.TEXT),
+                  ("стол, из репозиториев: " + " ".join(repo), get.TEXT)]
+        if aur:
+            lines.append(("стол, из AUR: " + " ".join(aur), get.TEXT))
+        if self.desktop == "Arven Desktop":
+            lines.append(("и всё из packages.txt", get.TEXT))
         for source, packages in sw.by_source(self.chosen).items():
             lines.append(("%s: %s" % (source, " ".join(packages)), get.TEXT))
         lines += [("", get.TEXT), ("команды для дисков (НЕ выполняются):", get.DIM)]
@@ -423,7 +571,9 @@ class App(get.UI):
         lines = self.report(loader)
         os.makedirs(os.path.dirname(PLAN), exist_ok=True)
         with open(PLAN, "w", encoding="utf-8") as file:
-            json.dump({"loader": loader, "aur": self.aur, "software": sorted(self.chosen),
+            # пароли в план не попадают
+            json.dump({"user": self.user, "host": self.host, "timezone": self.timezone,
+                       "desktop": self.desktop, "wm": self.wm, "loader": loader, "aur": self.aur, "software": sorted(self.chosen),
                        "disks": self.disks}, file, ensure_ascii=False, indent=2)
         state = {"top": 0, "max": 0}
 
@@ -444,7 +594,8 @@ class App(get.UI):
                 return "next"
 
     def run(self):
-        screens = (self.disks_screen, self.software_screen, self.aur_screen, self.review_screen)
+        screens = (self.users_screen, self.timezone_screen, self.disks_screen, self.desktop_screen,
+                   self.software_screen, self.aur_screen, self.review_screen)
         step = 0
         while step < len(screens):
             result = screens[step]()
@@ -456,6 +607,8 @@ class App(get.UI):
 def main():
     if not sys.stdin.isatty():
         sys.exit("нужен терминал.")
+    if "--demo" not in sys.argv and not os.path.isdir("/sys/firmware/efi"):
+        sys.exit("установщик работает только с UEFI. включите этот режим в настройках платы и загрузитесь заново.")
     try:
         all_disks = d.demo() if "--demo" in sys.argv else d.scan()
     except (OSError, ValueError, subprocess.CalledProcessError) as problem:
