@@ -5,7 +5,7 @@ iso_name="arven"
 iso_label="ARVEN_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
 iso_publisher="Arven Linux <https://github.com/fstabgen/arven>"
 iso_application="Arven Live ISO"
-iso_version="01"
+iso_version="01.1"
 install_dir="arch"
 bootmodes=('bios.syslinux'
            'uefi.systemd-boot')
