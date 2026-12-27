@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""установщик Arven. пока НИЧЕГО НЕ ЗАПИСЫВАЕТ на диски и в систему.
+"""установщик Arven. без --install ничего не записывает: это репетиция.
 
-    python3 arven-install.py          настоящие диски, только чтение
-    python3 arven-install.py --demo   выдуманные диски
+    python3 arven-install.py             настоящие диски, только чтение
+    python3 arven-install.py --install   НАСТОЯЩАЯ установка (только с установочной флешки)
+    python3 arven-install.py --demo      выдуманные диски (--bios — как на компьютере без UEFI)
 
 окно, логотип, цвета и клавиши — те же, что при подключении к сети (get.py).
 """
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import textwrap
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "profile", "airootfs", "usr", "local", "bin")]
@@ -20,6 +24,9 @@ import get                              # noqa: E402
 from installer import accounts          # noqa: E402
 from installer import desktops          # noqa: E402
 from installer import disks as d        # noqa: E402
+from installer import install as inst       # noqa: E402
+from installer import progress as pr        # noqa: E402
+from installer.snake import Snake           # noqa: E402
 from installer import software as sw    # noqa: E402
 
 PLAN = os.path.join(os.environ.get("ARVEN_CACHE", "/tmp/arven"), "plan.json")
@@ -27,6 +34,8 @@ PART_COLORS = ("5b9cf5", "6fcf7f", "e8c45a", "ef6b73", "b98af0", "4fd0cf", "f095
 SLOTS = (("/", "/ (система)", True), ("efi", "EFI (загрузка)", True),
          ("/home", "/home", False), ("swap", "swap", False))
 NOTE = "пробный режим"
+LOG = os.path.join(os.path.dirname(PLAN), "install.log")
+TIP_SECONDS = 10
 
 
 def short(path):
@@ -38,8 +47,10 @@ def wrap(text, width):
 
 
 class App(get.UI):
-    def __init__(self, disks):
+    def __init__(self, disks, bios=False, install=False):
         self.disks = disks
+        self.bios, self.real = bios, install
+        self.written, self.result, self.loader = False, None, "grub"
         self.before = d.snapshot(disks)
         self.title = "разметка дисков"
         self.colors = {}
@@ -57,7 +68,7 @@ class App(get.UI):
     # ─────────────────────────── общее ───────────────────────────
     def screen(self, page, hint, width=100, height=30):
         """окно как у get.py, только больше. возвращает холст и поле внутри окна."""
-        g, wx, wy, ww, wh = self.frame(page, width, height, NOTE)
+        g, wx, wy, ww, wh = self.frame(page, width, height, "установка" if self.real else NOTE)
         g.put(max(0, (g.w - len(hint)) // 2), g.h-1, hint[:g.w-1], get.DIM)    # подсказки внизу
         return g, wx+3, wy+2, ww-6, wh-5
 
@@ -101,7 +112,7 @@ class App(get.UI):
         """строки под полосой диска: (вид, данные, можно ли выбрать)."""
         if disk["busy"]:
             return [("part", p, False) for p in disk["parts"]]
-        if d.editable(disk):
+        if d.editable(disk, self.bios):
             return [("init", None, True)]
         return [("part", p, True) if p else ("free", (start, size), True)
                 for start, size, p in self.segments(disk)]
@@ -150,7 +161,7 @@ class App(get.UI):
         return pages, bar, lines, picks, buttons
 
     def bar(self, g, x, y, width, disk, rows_index):
-        items = self.segments(disk) if disk["parts"] or not d.editable(disk) else []
+        items = self.segments(disk) if disk["parts"] or not d.editable(disk, self.bios) else []
         items = items[:width]
         if not items:
             g.put(x, y, "░" * width, get.LINE)
@@ -202,7 +213,7 @@ class App(get.UI):
                 self.bar(g, x+3, row, left-3, disk, data)
             elif kind == "part":
                 state = "+ новый" if data["new"] else "формат" if data["format"] else "остаётся"
-                slot = {"efi": "EFI", None: ""}.get(data["mount"], data["mount"])
+                slot = {"efi": "EFI", "bios": "BIOS", None: ""}.get(data["mount"], data["mount"])
                 loud = data["new"] or data["format"]
                 g.put(x, row, mark, fg, bg)
                 g.put(x+3, row, "■", self.color(data, disks), bg)
@@ -214,7 +225,7 @@ class App(get.UI):
             elif kind == "free":
                 g.put(x, row, mark + "░ свободно " + d.human(data[1]), fg if cur else get.DIM, bg)
             elif kind == "init":
-                g.put(x, row, mark + "нет таблицы GPT: создать", fg if cur else get.DIM, bg)
+                g.put(x, row, mark + ("нет таблицы разделов: создать" if self.bios else "нет таблицы GPT: создать"), fg if cur else get.DIM, bg)
         # кнопки прижаты к низу окна
         bx = x
         for kind, label in buttons:
@@ -235,7 +246,12 @@ class App(get.UI):
         g.put(x, y, "разделы системы", get.HEAD)
         step = 3 if height >= 17 else 2
         row = y + 2
-        for mount, label, required in SLOTS:
+        slots = SLOTS
+        if self.bios:
+            target = d.root_disk(disks)
+            gpt = bool(target) and target["table"] == "gpt"
+            slots = (SLOTS[0], ("bios", "BIOS boot (для GPT)", gpt)) + SLOTS[2:]
+        for mount, label, required in slots:
             part = next((p for disk in disks for p in disk["parts"] if p["mount"] == mount), None)
             g.put(x, row, label, get.TEXT)
             if part:
@@ -244,21 +260,29 @@ class App(get.UI):
             else:
                 g.put(x, row+1, "не назначен" if required else "не обязателен", get.DIM)
             row += step
-        found = d.problems(disks, "grub")
+        found = d.problems(disks, "grub", self.bios)
         text = [line for problem in found for line in textwrap.wrap(problem, w - 2)] or ["✓ можно продолжать"]
         for n, line in enumerate(text[:max(0, y + height - row)]):
             g.put(x, row + n, line, get.DIM if found else get.WHITE)
 
     def part_menu(self, disk, part):
-        entries = [("назначить: корень /", "mount", "/"), ("назначить: EFI", "mount", "efi"),
-                   ("назначить: /home", "mount", "/home"), ("назначить: swap", "mount", "swap"),
-                   ("не использовать", "mount", None)]
+        if part.get("extended"):
+            self.say("extended", "это расширенный раздел MBR: внутри него лежат другие. его самого менять нельзя.")
+            return
+        entries = [("назначить: корень /", "mount", "/")]
+        if not self.bios:
+            entries.append(("назначить: EFI", "mount", "efi"))
+        elif disk["table"] == "gpt" and (part["new"] or part.get("bios")):
+            entries.append(("назначить: BIOS boot", "mount", "bios"))
+        entries += [("назначить: /home", "mount", "/home"), ("назначить: swap", "mount", "swap"),
+                    ("не использовать", "mount", None)]
         if part["new"]:
             entries.append(("изменить размер", "resize", None))
         entries += [("форматировать в " + fs, "format", fs) for fs in d.FORMATS]
         if not part["new"]:
             entries.append(("не форматировать", "format", None))
-        entries.append(("удалить раздел", "delete", None))
+        if not d.logical(disk, part):          # удаление логического раздела сдвигает номера остальных
+            entries.append(("удалить раздел", "delete", None))
         text = "%s · %s" % (part["path"], d.human(part["size"]))
         if not part["new"]:
             text += " · размер раздела с данными не меняется"
@@ -290,15 +314,22 @@ class App(get.UI):
 
     def disk_menu(self, number):
         disk = self.disks[number]
+        tables = [("gpt", "GPT"), ("dos", "MBR")] if self.bios else [("gpt", "GPT")]
+        if self.bios:
+            tables.reverse()
+        items = ["новая таблица %s (стереть весь диск)" % name for _, name in tables]
         index = self.menu("disk", "%s · %s · %s" % (disk["path"], d.human(disk["size"]), disk["model"]),
-                          ["новая таблица GPT (стереть весь диск)", "отменить изменения на этом диске"], esc=True)
-        if index == 0:
-            yes = self.menu("wipe", "всё на %s пропадёт (пока только в плане). продолжить?" % disk["path"],
-                            ["нет", "да, новая таблица GPT"], esc=True)
-            if yes == 1:
-                d.new_table(disk)
-        elif index == 1:
+                          items + ["отменить изменения на этом диске"], esc=True)
+        if index is None:
+            return
+        if index == len(tables):
             self.disks[number] = d.snapshot(self.before[number])
+            return
+        kind, name = tables[index]
+        yes = self.menu("wipe", "всё на %s пропадёт (пока только в плане). продолжить?" % disk["path"],
+                        ["нет", "да, новая таблица " + name], esc=True)
+        if yes == 1:
+            d.new_table(disk, kind)
 
     def act(self, kind, number, data):
         """Enter на экране дисков. True — пора идти дальше."""
@@ -312,7 +343,7 @@ class App(get.UI):
                 self.part_menu(self.disks[number], d.create(self.disks[number], data[0], size))
         elif kind == "auto":
             try:
-                self.preview, self.cursor = d.suggest(self.disks), 0
+                self.preview, self.cursor = d.suggest(self.disks, self.bios), 0
             except d.PlanError as problem:
                 self.say("auto", str(problem))
         elif kind == "accept":
@@ -320,7 +351,7 @@ class App(get.UI):
         elif kind == "reject":
             self.preview, self.cursor = None, 99
         elif kind == "next":
-            found = d.problems(self.disks, "grub")
+            found = d.problems(self.disks, "grub", self.bios)
             if not found:
                 return True
             self.say("problems", "ещё не всё: " + ". ".join(found) + ".")
@@ -488,7 +519,7 @@ class App(get.UI):
 
     # ─────────────────────── рабочий стол ──────────────────────────
     def draw_desktop(self):
-        g, x, y, width, height = self.screen("desktop", "←→ вкладки · ↑↓ выбор · Enter выбрать · Esc назад")
+        g, x, y, width, height = self.screen("desktop", "←→ вкладки · ↑↓ выбор · пробел отметить · Enter дальше · Esc назад")
         items = desktops.of_kind(desktops.KINDS[self.kind][0])
         item = items[self.pick]
         details = [(item.name, get.WHITE), (item.about, get.HEAD), ("", get.DIM), (item.details, get.TEXT),
@@ -512,7 +543,7 @@ class App(get.UI):
                 self.pick = (self.pick + (1 if key == "down" else -1)) % len(items)
             elif key == "esc":
                 return "back"
-            elif key == "enter":
+            elif key in ("enter", " "):
                 item, wm = items[self.pick], None
                 if len(item.wms) == 1:
                     wm = item.wms[0]
@@ -527,7 +558,8 @@ class App(get.UI):
                 if not self.touched:        # у больших окружений свои программы для файлов и картинок
                     own = item.kind == "de" and item.name != "Arven Desktop"
                     self.chosen = {s.name for s in sw.SOFTWARE if s.builtin} if own else sw.defaults()
-                return "next"
+                if key == "enter":
+                    return "next"
 
     # ──────────────────────── помощник AUR ─────────────────────────
     def aur_screen(self):
@@ -545,6 +577,8 @@ class App(get.UI):
     # ─────────────────────────── проверка ──────────────────────────
     def report(self, loader):
         lines = [("! " + text, get.WHITE) for text in d.warnings(self.disks, self.before, loader)]
+        if self.bios:
+            lines.append(("! в настройках BIOS поставьте загрузку с %s" % d.root_disk(self.disks)["path"], get.WHITE))
         look = self.desktop + (" на " + self.wm if self.wm else "")
         repo, aur = desktops.packages(self.desktop, self.wm)
         lines += [("пользователь: %s · компьютер: %s · пояс: %s" % (self.user, self.host, self.timezone), get.WHITE),
@@ -557,17 +591,23 @@ class App(get.UI):
             lines.append(("и всё из packages.txt", get.TEXT))
         for source, packages in sw.by_source(self.chosen).items():
             lines.append(("%s: %s" % (source, " ".join(packages)), get.TEXT))
-        lines += [("", get.TEXT), ("команды для дисков (НЕ выполняются):", get.DIM)]
-        lines += [(shlex.join(cmd), get.TEXT) for cmd in d.commands(self.disks, self.before, loader)]
+        lines += [("", get.TEXT), ("команды для дисков:", get.DIM)]
+        for cmd in d.commands(self.disks, self.before, loader):
+            prefix = "echo '%s' | " % cmd.input.strip() if cmd.input else ""
+            lines.append((prefix + shlex.join(cmd), get.TEXT))
         return lines
 
     def review_screen(self):
         self.title = "проверка плана"
-        index = self.menu("loader", "какой загрузчик поставить?",
-                          ["systemd-boot — простой и быстрый", "GRUB — удобен рядом с Windows"], esc=True)
-        if index is None:
-            return "back"
-        loader = ("systemd-boot", "grub")[index]
+        if self.bios:
+            loader = "grub"                 # единственный, кто умеет BIOS
+        else:
+            index = self.menu("loader", "какой загрузчик поставить?",
+                              ["systemd-boot — простой и быстрый", "GRUB — удобен рядом с Windows"], esc=True)
+            if index is None:
+                return "back"
+            loader = ("systemd-boot", "grub")[index]
+        self.loader = loader
         lines = self.report(loader)
         os.makedirs(os.path.dirname(PLAN), exist_ok=True)
         with open(PLAN, "w", encoding="utf-8") as file:
@@ -578,7 +618,8 @@ class App(get.UI):
         state = {"top": 0, "max": 0}
 
         def draw():
-            g, x, y, width, height = self.screen("review", "↑↓ прокрутка · Enter завершить · Esc назад")
+            action = "установить" if self.real else "репетиция установки"
+            g, x, y, width, height = self.screen("review", "↑↓ прокрутка · Enter %s · Esc назад" % action)
             wrapped = [(piece, fg) for text, fg in lines for piece in wrap(text, width)]
             state["max"] = max(0, len(wrapped) - height)
             for row, (text, fg) in enumerate(wrapped[state["top"]:state["top"] + height], y):
@@ -593,9 +634,154 @@ class App(get.UI):
             elif key == "enter":
                 return "next"
 
+    # ────────────────────────── установка ──────────────────────────
+    def confirm(self):
+        lost = d.warnings(self.disks, self.before)
+        text = "сейчас диски будут изменены, отменить это нельзя. "
+        if lost:
+            text += "будут стёрты: %s. " % ", ".join(line.split()[0] for line in lost)
+        answer = self.ask("confirm", text + "напишите «да», чтобы начать:")
+        return answer is not None and answer.strip().lower() == "да"
+
+    def install_screen(self):
+        self.title = "установка"
+        if self.real and not self.confirm():
+            return "back"
+        plan = inst.Plan(self.user, self.host, self.timezone, dict(self.passwords), self.desktop, self.wm,
+                         self.loader, self.aur, set(self.chosen), self.disks, self.before, self.bios, HERE)
+        delay = float(os.environ.get("ARVEN_DELAY", "1.2"))
+        job = inst.Install(plan, inst.Runner(self.real, LOG, delay=delay))
+        state = inst.new_state(job)
+        self.written = self.real
+        view = {"game": None, "tick": 0.0, "grown": None, "ask": False, "start": time.monotonic(), "end": None}
+        tips = pr.tips(self.desktop, self.wm)
+
+        def interrupt(*_):
+            view["ask"] = True
+
+        previous = signal.signal(signal.SIGINT, interrupt)
+        worker = threading.Thread(target=job.execute, args=(state,), daemon=True)
+        worker.start()
+        try:
+            for key in self.events(lambda: self.draw_install(job, state, view, tips)):
+                game = view["game"]
+                if view["ask"]:
+                    if key in ("y", "н"):
+                        job.r.cancel()
+                    view["ask"] = False
+                elif state["finished"]:
+                    if key == "enter":
+                        break
+                elif game and key in ("up", "down", "left", "right"):
+                    game.turn(key)
+                elif game and key == " " and game.dead:
+                    game.restart()
+                elif game and key == "esc":
+                    view["game"] = None
+                elif key in ("g", "п"):
+                    view["game"] = None if game else Snake(min(32, (self.size[0] - 14) // 2), 11)
+        finally:
+            signal.signal(signal.SIGINT, previous)
+        self.result = state["error"]
+        return "quit"
+
+    def draw_percent(self, g, x, y, width, value):
+        filled = round(value * (width - 6))
+        g.put(x, y, "█" * filled, get.WHITE)
+        g.put(x + filled, y, "█" * (width - 6 - filled), get.LINE)
+        g.put(x + width - 5, y, "%3d%%" % int(value * 100), get.WHITE)
+
+    def draw_mountain(self, g, x, y, width, height, value, grow):
+        """горы заполняются слева направо; на 95% на главной вершине появляется белый флаг."""
+        tops = pr.mountain(width, height, grow)
+        base = y + height
+        done = round(value * width)
+        for column, top in enumerate(tops):
+            for row in range(top):
+                g.put(x + column, base - 1 - row, "█", get.WHITE if column < done else get.LINE)
+        if value >= pr.SUMMIT and grow >= 1:
+            peak = max(range(width), key=tops.__getitem__)
+            roof = base - tops[peak]
+            g.put(x + peak, roof - 1, "|", get.WHITE)
+            g.put(x + peak, roof - 2, "|", get.WHITE)
+            g.put(x + peak + 1, roof - 2, "███", get.WHITE)
+
+    def draw_install(self, job, state, view, tips):
+        now = time.monotonic()
+        over, error = state["finished"], state["error"]
+        if over:
+            view["game"], view["end"] = None, view["end"] or now
+        hint = "Enter выйти" if over else "g змейка · ctrl+c прервать"
+        if view["game"]:
+            hint = "стрелки поворот · пробел заново · Esc к установке"
+        g, x, y, width, height = self.screen("install-game" if view["game"] else "install", hint)
+        height += 2                                 # подсказки внизу экрана, место в окне свободно
+        value = inst.progress(state)
+        step = state["steps"][state["step"]]
+        title = "шаг %d из %d: %s" % (state["step"] + 1, len(state["steps"]), step.title)
+        if over:
+            title = "установка не удалась" if error else \
+                    "готово! система установлена" if self.real else "репетиция окончена, ничего не записано"
+        g.put(x, y, title[:width], get.WHITE)
+        if view["game"]:
+            self.draw_percent(g, x, y + 1, width, value)
+            self.draw_snake(g, x, y + 3, width, view, now)
+        else:
+            if step.quick and not over or error and not view["grown"]:
+                self.draw_percent(g, x, y + 7, width, value)
+            else:
+                view["grown"] = view["grown"] or now
+                grow = get.ease((now - view["grown"]) / 1.5)      # полоса вырастает в горы
+                self.draw_mountain(g, x, y + 3, width, 7, value, grow)
+            spent = int((view["end"] or now) - view["start"])
+            g.put(x, y + 10, "прошло %d:%02d" % divmod(spent, 60), get.DIM)
+            if not step.quick or over:
+                g.put(x + width - 4, y + 10, "%3d%%" % int(value * 100), get.HEAD)
+        if error:
+            text = textwrap.wrap(error, width)[:4] + ["журнал: " + LOG]
+            for row, line in enumerate(text, y + 12):
+                g.put(x, row, line, get.WHITE)
+        elif not view["game"]:
+            if over and job.failed:
+                label = "не всё поставилось"
+                tip = "%s. команды для повтора в ~/arven-retry.sh" % ", ".join(name for name, _ in job.failed)
+            else:
+                label = "совет"
+                tip = tips[int((now - view["start"]) // TIP_SECONDS) % len(tips)]
+            g.put(x, y + 12, label, get.DIM)
+            for row, line in enumerate(textwrap.wrap(tip, width)[:3], y + 13):
+                g.put(x, row, line, get.HEAD)
+        if view["ask"] and not over:
+            g.put(x, y + height - 1, "прервать установку? y — да, другая клавиша — нет"[:width], get.WHITE)
+        elif not over and not view["game"]:
+            g.put(x, y + height - 1, job.r.line[:width], get.DIM)
+        return g
+
+    def draw_snake(self, g, x, y, width, view, now):
+        game = view["game"]
+        if now - view["tick"] >= max(0.07, 0.16 - game.score * 0.004):
+            view["tick"] = now
+            game.step()
+        x += (width - game.width * 2 - 2) // 2
+        edge = "─" * (game.width * 2)
+        g.put(x, y, "╭" + edge + "╮", get.LINE)
+        g.put(x, y + game.height + 1, "╰" + edge + "╯", get.LINE)
+        for row in range(game.height):
+            g.put(x, y + 1 + row, "│", get.LINE)
+            g.put(x + game.width * 2 + 1, y + 1 + row, "│", get.LINE)
+        for number, (cx, cy) in enumerate(game.body):
+            g.put(x + 1 + cx * 2, y + 1 + cy, "██", get.WHITE if number == 0 else get.TEXT)
+        if game.food:
+            g.put(x + 1 + game.food[0] * 2, y + 1 + game.food[1], "██", PART_COLORS[3])
+        score = "счёт %d · рекорд %d" % (game.score, game.best)
+        if game.dead:
+            score += " · врезались! пробел — заново"
+        g.put(x, y + game.height + 2, score, get.DIM)
+
     def run(self):
         screens = (self.users_screen, self.timezone_screen, self.disks_screen, self.desktop_screen,
-                   self.software_screen, self.aur_screen, self.review_screen)
+                   self.software_screen, self.aur_screen, self.review_screen,
+                   self.install_screen)
         step = 0
         while step < len(screens):
             result = screens[step]()
@@ -607,16 +793,21 @@ class App(get.UI):
 def main():
     if not sys.stdin.isatty():
         sys.exit("нужен терминал.")
-    if "--demo" not in sys.argv and not os.path.isdir("/sys/firmware/efi"):
-        sys.exit("установщик работает только с UEFI. включите этот режим в настройках платы и загрузитесь заново.")
+    demo = "--demo" in sys.argv
+    install = "--install" in sys.argv
+    if demo and install:
+        sys.exit("--demo и --install вместе не работают.")
+    if install and os.geteuid() != 0:
+        sys.exit("для установки нужны права root.")
+    bios = "--bios" in sys.argv if demo else not os.path.isdir("/sys/firmware/efi")
     try:
-        all_disks = d.demo() if "--demo" in sys.argv else d.scan()
+        all_disks = d.demo() if demo else d.scan()
     except (OSError, ValueError, subprocess.CalledProcessError) as problem:
         sys.exit("не удалось прочитать диски: %s" % problem)
     if not all_disks:
         sys.exit("диски не найдены.")
     get.COLORS[:] = PART_COLORS
-    app = App(all_disks)
+    app = App(all_disks, bios=bios, install=install)
     app.open()
     app.size = tuple(get.shutil.get_terminal_size())
     try:
@@ -625,7 +816,12 @@ def main():
         pass
     finally:
         app.close()
-    print("диски не изменены.")
+    if not app.written:
+        print("диски не изменены.")
+    elif app.result:
+        print("установка не удалась: %s\nжурнал: %s" % (app.result, LOG))
+    else:
+        print("Arven установлен. перезагрузка: reboot (и выньте флешку).")
 
 
 if __name__ == "__main__":

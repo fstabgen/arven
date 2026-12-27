@@ -572,12 +572,15 @@ class UI:
         data = os.read(self.fd, 256)
         named = {b"\x1b[A": "up", b"\x1b[B": "down", b"\x1b[C": "right", b"\x1b[D": "left",
                  b"\x1b": "esc"}
-        if data.startswith(b"\x1b"):
-            return [named[data]] if data in named else []
         out = []
-        for c in data.decode("utf-8", "ignore"):
-            out.append("enter" if c in "\r\n" else "back" if c in "\x7f\x08" else
-                       "down" if c == "\t" else c)
+        # стрелки, нажатые подряд, приходят одним куском
+        for piece in re.findall(rb"\x1b(?:\[[0-9;]*[~A-Za-z])?|[^\x1b]+", data):
+            if piece.startswith(b"\x1b"):
+                out += [named[piece]] if piece in named else []
+                continue
+            for c in piece.decode("utf-8", "ignore"):
+                out.append("enter" if c in "\r\n" else "back" if c in "\x7f\x08" else
+                           "down" if c == "\t" else c)
         return out
 
     def menu(self, page, text, items, error="", sel=0, esc=False):

@@ -10,13 +10,23 @@ import subprocess
 
 MiB = 1024 ** 2
 GiB = 1024 ** 3
+MBR_LIMIT = 2048 * GiB            # дальше MBR адресовать не умеет
 MIN_ROOT = 15 * GiB
 MIN_ESP = 200 * MiB
 ROOMY_ESP = 500 * MiB            # для systemd-boot: ядра и initramfs лежат прямо в EFI
-MOUNTS = ("/", "/home", "efi", "swap")
+MOUNTS = ("/", "/home", "efi", "swap", "bios")
 FORMATS = ("ext4", "btrfs", "fat32", "swap")
-TYPE_CODES = {"/": "8300", "/home": "8300", "efi": "ef00", "swap": "8200", None: "8300"}
+TYPE_CODES = {"/": "8300", "/home": "8300", "efi": "ef00", "swap": "8200", "bios": "ef02", None: "8300"}
 PT_ESP = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+PT_BIOS = "21686148-6449-6e6f-744e-656564454649"
+PT_EXTENDED = ("0x5", "0xf", "0x85")
+
+
+class Cmd(list):
+    """команда; input — что подать ей на вход."""
+    def __init__(self, argv, input=None):
+        super().__init__(argv)
+        self.input = input
 
 
 class PlanError(ValueError):
@@ -73,6 +83,8 @@ def parse_lsblk(data):
                 "start": int(child["start"]) * 512, "size": int(child["size"]),
                 "fs": child.get("fstype"), "label": child.get("label") or "",
                 "esp": (child.get("parttype") or "").lower() == PT_ESP,
+                "bios": (child.get("parttype") or "").lower() == PT_BIOS,
+                "extended": (child.get("parttype") or "").lower() in PT_EXTENDED,
                 "new": False, "format": None, "mount": None,
             })
         disk["parts"].sort(key=lambda part: part["start"])
@@ -87,18 +99,31 @@ def scan():
     return parse_lsblk(json.loads(result.stdout))
 
 
-def editable(disk):
-    """None, если диск можно менять, иначе причина."""
+def editable(disk, bios=False):
+    """None, если диск можно менять, иначе причина. MBR годится только для BIOS."""
     if disk["busy"]:
         return "занят системой (смонтирован)"
-    if not disk["wipe"] and disk["table"] != "gpt":
-        return "нужна новая таблица GPT" if disk["table"] in (None, "dos") else "таблица %s" % disk["table"]
-    return None
+    if disk["wipe"] or disk["table"] == "gpt" or (bios and disk["table"] == "dos"):
+        return None
+    return "нужна новая таблица разделов" if disk["table"] in (None, "dos") else "таблица %s" % disk["table"]
+
+
+def extended(disk):
+    return any(part.get("extended") for part in disk["parts"])
+
+
+def logical(disk, part):
+    return disk["table"] == "dos" and part["num"] > 4
 
 
 def free_regions(disk):
     """[(начало, размер)] — куда можно поставить раздел, по границам 1 миБ."""
     end = (disk["size"] - MiB) // MiB * MiB      # в конце диска лежит копия GPT
+    if disk["table"] == "dos":
+        # создаём только основные разделы, их в MBR четыре
+        if extended(disk) or len(disk["parts"]) >= 4:
+            return []
+        end = min(end, MBR_LIMIT)
     cursor, regions = MiB, []
     for part in sorted(disk["parts"], key=lambda item: item["start"]) + [{"start": end, "size": 0}]:
         start = -(-cursor // MiB) * MiB
@@ -109,16 +134,19 @@ def free_regions(disk):
     return regions
 
 
-def new_table(disk):
-    disk.update(wipe=True, parts=[])
+def new_table(disk, table="gpt"):
+    disk.update(wipe=True, parts=[], table=table)
 
 
 def create(disk, start, size):
     used = {part["num"] for part in disk["parts"]}
     num = next(n for n in range(1, 129) if n not in used)
+    if disk["table"] == "dos" and num > 4:
+        raise PlanError("в MBR не больше четырёх разделов")
     joint = "p" if disk["path"][-1].isdigit() else ""
     part = {"num": num, "path": "%s%s%d" % (disk["path"], joint, num), "start": start, "size": size,
-            "fs": None, "label": "", "esp": False, "new": True, "format": None, "mount": None}
+            "fs": None, "label": "", "esp": False, "bios": False, "extended": False,
+            "new": True, "format": None, "mount": None}
     disk["parts"].append(part)
     disk["parts"].sort(key=lambda item: item["start"])
     return part
@@ -159,6 +187,8 @@ def assign(disks, part, mount):
                 if other is not part and other["mount"] == mount:
                     other["mount"] = None
     part["mount"] = mount
+    if mount == "bios":
+        part["format"] = None                    # в нём лежит сырой код GRUB, без файловой системы
     fs = fs_after(part)
     if mount == "/" and part["format"] not in ("ext4", "btrfs"):
         part["format"] = "ext4"                  # корень всегда форматируется
@@ -179,8 +209,16 @@ def changed(disk, before):
         or {p["num"] for p in disk["parts"] if not p["new"]} != {p["num"] for p in before["parts"]}
 
 
-def problems(disks, loader):
-    """что мешает поставить систему по этому плану."""
+def root_disk(disks):
+    return next((disk for disk in disks if any(p["mount"] == "/" for p in disk["parts"])), None)
+
+
+def has_bios_boot(disk):
+    return any(p["mount"] == "bios" or p.get("bios") for p in disk["parts"])
+
+
+def problems(disks, loader, bios=False):
+    """что мешает поставить систему по этому плану. bios — компьютер загружен без UEFI."""
     parts = [part for disk in disks for part in disk["parts"]]
     by_mount = {part["mount"]: part for part in parts if part["mount"]}
     found = []
@@ -189,6 +227,13 @@ def problems(disks, loader):
         found.append("не назначен раздел для /")
     elif root["size"] < MIN_ROOT:
         found.append("для / нужно не меньше " + human(MIN_ROOT))
+    if bios:
+        disk = root_disk(disks)
+        if disk and disk["table"] == "gpt" and not has_bios_boot(disk):
+            found.append("на %s нужен раздел BIOS boot (1 МБ)" % disk["path"])
+        if loader != "grub":
+            found.append("в режиме BIOS работает только GRUB")
+        return found
     if not efi:
         found.append("не назначен EFI-раздел")
     else:
@@ -224,47 +269,58 @@ def warnings(disks, before, loader=None):
 
 
 def commands(disks, before, loader):
-    """команды в порядке выполнения. установщик их пока только показывает."""
+    """команды разметки, форматирования и монтирования в порядке выполнения."""
     table, fill, mounts = [], [], {}
     for disk, old in zip(disks, before):
         if not changed(disk, old) and not any(p["mount"] for p in disk["parts"]):
             continue
-        sector = disk["sector"]
+        sector, path, mbr = disk["sector"], disk["path"], disk["table"] == "dos"
         if disk["wipe"]:
-            table.append(["sgdisk", "--zap-all", disk["path"]])
-            table.append(["sgdisk", "--clear", disk["path"]])
+            table.append(Cmd(["sgdisk", "--zap-all", path]))
+            table.append(Cmd(["sfdisk", "--wipe", "always", path], "label: dos\n") if mbr else Cmd(["sgdisk", "--clear", path]))
         else:
             kept = {part["num"] for part in disk["parts"] if not part["new"]}
-            table += [["sgdisk", "-d", str(n), disk["path"]] for n in originals(disk, old) if n not in kept]
+            table += [Cmd(["sfdisk", "--delete", path, str(n)] if mbr else ["sgdisk", "-d", str(n), path])
+                      for n in originals(disk, old) if n not in kept]
         for part in disk["parts"]:
             if part["new"]:
                 first = part["start"] // sector
                 last = (part["start"] + part["size"]) // sector - 1
-                table.append(["sgdisk", "-n", "%d:%d:%d" % (part["num"], first, last),
-                              "-t", "%d:%s" % (part["num"], TYPE_CODES[part["mount"]]), disk["path"]])
+                if mbr:
+                    line = "start=%d, size=%d, type=%s\n" % (
+                        first, last - first + 1, "82" if part["mount"] == "swap" else "83")
+                    table.append(Cmd(["sfdisk", "-N", str(part["num"]), path], line))
+                else:
+                    table.append(Cmd(["sgdisk", "-n", "%d:%d:%d" % (part["num"], first, last),
+                                      "-t", "%d:%s" % (part["num"], TYPE_CODES[part["mount"]]), path]))
+        if mbr and disk["wipe"]:
+            # некоторые BIOS грузятся только с диска, где есть активный раздел
+            table += [Cmd(["sfdisk", "--activate", path, str(p["num"])]) for p in disk["parts"] if p["mount"] == "/"]
         if changed(disk, old):
-            table.append(["partprobe", disk["path"]])
+            table.append(Cmd(["partprobe", path]))
         for part in disk["parts"]:
             mkfs = {"ext4": ["mkfs.ext4", "-F"], "btrfs": ["mkfs.btrfs", "-f"],
                     "fat32": ["mkfs.fat", "-F", "32"], "swap": ["mkswap"]}
             if part["format"]:
-                fill.append(mkfs[part["format"]] + [part["path"]])
+                fill.append(Cmd(mkfs[part["format"]] + [part["path"]]))
+            elif part["mount"] == "bios" and part["new"]:
+                fill.append(Cmd(["wipefs", "-a", part["path"]]))
             if part["mount"]:
                 mounts[part["mount"]] = part["path"]
     # systemd-boot читает ядра только из самого EFI-раздела
     efi_point = "/boot" if loader == "systemd-boot" else "/boot/efi"
-    result = table + fill
+    result = table + ([Cmd(["udevadm", "settle"])] if table else []) + fill
     if "/" in mounts:
-        result.append(["mount", mounts["/"], "/mnt"])
+        result.append(Cmd(["mount", mounts["/"], "/mnt"]))
     for key, point in (("/home", "/home"), ("efi", efi_point)):
         if key in mounts:
-            result.append(["mount", "--mkdir", mounts[key], "/mnt" + point])
+            result.append(Cmd(["mount", "--mkdir", mounts[key], "/mnt" + point]))
     if "swap" in mounts:
-        result.append(["swapon", mounts["swap"]])
+        result.append(Cmd(["swapon", mounts["swap"]]))
     return result
 
 
-def suggest(disks):
+def suggest(disks, bios=False):
     """авторазметка: копия плана, в которой добавлено недостающее.
 
     ничего не удаляет и не форматирует из того, что уже есть на дисках. использует только
@@ -273,10 +329,10 @@ def suggest(disks):
     plan = snapshot(disks)
     usable = [disk for disk in plan if not disk["busy"] and not disk["removable"]]
     mounted = {part["mount"] for disk in plan for part in disk["parts"] if part["mount"]}
-    if {"/", "efi"} <= mounted:
+    if not bios and {"/", "efi"} <= mounted:
         raise PlanError("корень и EFI уже назначены")
 
-    if "efi" not in mounted:
+    if not bios and "efi" not in mounted:
         ready = [part for disk in usable for part in disk["parts"]
                  if part["esp"] and fs_after(part) == "vfat" and part["size"] >= MIN_ESP]
         if ready:
@@ -285,10 +341,10 @@ def suggest(disks):
 
     spaces = []
     for disk in usable:
-        blank = not disk["parts"] and disk["table"] != "gpt" and not disk["wipe"]
-        if blank and disk["table"] is None:
-            new_table(disk)
-        if editable(disk) is None:
+        blank = not disk["parts"] and disk["table"] is None and not disk["wipe"]
+        if blank:
+            new_table(disk, "dos" if bios and disk["size"] <= MBR_LIMIT else "gpt")
+        if editable(disk, bios) is None:
             spaces += [(size, disk, start) for start, size in free_regions(disk)]
     used = []
 
@@ -297,17 +353,38 @@ def suggest(disks):
         used.append(disk["path"])
         return start + size
 
-    esp = 0 if "efi" in mounted else GiB
-    need = esp + (0 if "/" in mounted else MIN_ROOT)
-    if not spaces or max(size for size, _, _ in spaces) < need:
-        raise PlanError("свободного места не хватает: нужно %s одним куском. удалите ненужный раздел "
-                        "или освободите место в другой системе." % human(need))
-    size, disk, start = max(spaces, key=lambda space: space[0])
-    stop = start + size
-    if esp:
-        start = take(disk, start, esp, "efi")
-    if "/" not in mounted:
+    def needs_boot(disk):
+        return bios and disk["table"] == "gpt" and not has_bios_boot(disk)
+
+    if "/" in mounted:
+        if bios:
+            target = root_disk(plan)
+            if not needs_boot(target):
+                raise PlanError("всё нужное уже назначено")
+            gaps = [(start, size) for size, disk, start in spaces if disk is target]
+            if not gaps:
+                raise PlanError("на диске с корнем нет свободного мегабайта для BIOS boot")
+            take(target, gaps[0][0], MiB, "bios")
+        else:
+            size, disk, start = max(spaces, key=lambda space: space[0], default=(0, None, 0))
+            if size < GiB:
+                raise PlanError("свободного места для EFI не хватает")
+            take(disk, start, GiB, "efi")
+    else:
+        esp = 0 if bios or "efi" in mounted else GiB
+        need = esp + MIN_ROOT
+        if not spaces or max(size for size, _, _ in spaces) < need:
+            raise PlanError("свободного места не хватает: нужно %s одним куском. удалите ненужный раздел "
+                            "или освободите место в другой системе." % human(need))
+        size, disk, start = max(spaces, key=lambda space: space[0])
+        stop = start + size
+        if needs_boot(disk):
+            start = take(disk, start, MiB, "bios")
+        if esp:
+            start = take(disk, start, esp, "efi")
         swap = 4 * GiB if "swap" not in mounted and stop - start >= 40 * GiB else 0
+        if disk["table"] == "dos" and len(disk["parts"]) > 2:
+            swap = 0                                    # в MBR остался один свободный номер
         start = take(disk, start, stop - start - swap, "/")
         if swap:
             take(disk, start, swap, "swap")
