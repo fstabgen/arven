@@ -293,7 +293,16 @@ def warnings(disks, before, loader=None):
     return found
 
 
-def commands(disks, before, loader):
+def subvolumes(disks, mounts):
+    """подтома для отката: {имя: куда монтировать}. отдельный /home остаётся своим разделом."""
+    found = {"@": "/", "@home": "/home", "@log": "/var/log", "@pkg": "/var/cache/pacman/pkg",
+             "@images": "/var/lib/libvirt/images", "@snapshots": "/.snapshots"}
+    if "/home" in mounts:
+        del found["@home"]
+    return found
+
+
+def commands(disks, before, loader, rollback=False):
     """команды разметки, форматирования и монтирования в порядке выполнения."""
     table, fill, mounts = [], [], {}
     for disk, old in zip(disks, before):
@@ -335,7 +344,17 @@ def commands(disks, before, loader):
     # systemd-boot читает ядра только из самого EFI-раздела
     efi_point = "/boot" if loader == "systemd-boot" else "/boot/efi"
     result = table + ([Cmd(["udevadm", "settle"])] if table else []) + fill
-    if "/" in mounts:
+    if "/" in mounts and rollback:
+        layout = subvolumes(disks, mounts)
+        result.append(Cmd(["mount", mounts["/"], "/mnt"]))
+        result += [Cmd(["btrfs", "subvolume", "create", "/mnt/" + name]) for name in layout]
+        # образы виртуалок без копирования при записи, иначе они сильно фрагментируются
+        result.append(Cmd(["chattr", "+C", "/mnt/@images"]))
+        result.append(Cmd(["umount", "/mnt"]))
+        for name, point in layout.items():
+            options = "subvol=%s,compress=zstd:1" % name
+            result.append(Cmd(["mount", "--mkdir", "-o", options, mounts["/"], ("/mnt" + point).rstrip("/")]))
+    elif "/" in mounts:
         result.append(Cmd(["mount", mounts["/"], "/mnt"]))
     for key, point in (("/home", "/home"), ("efi", efi_point)):
         if key in mounts:

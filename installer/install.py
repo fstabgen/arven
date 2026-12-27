@@ -27,7 +27,8 @@ NEEDED = ("lsblk", "sgdisk", "sfdisk", "wipefs", "partprobe", "udevadm", "mkfs.e
           "mkswap", "pacstrap", "genfstab", "arch-chroot", "curl")
 
 Plan = collections.namedtuple(
-    "Plan", "user host timezone passwords desktop wm loader aur chosen disks before bios source")
+    "Plan", "user host timezone passwords desktop wm loader aur chosen disks before bios source rollback",
+    defaults=(False,))
 Step = collections.namedtuple("Step", "title func seconds fatal quick")
 
 
@@ -245,7 +246,7 @@ class Install:
                                "он её не заденет" % (efi["path"], ", ".join(other)))
     def disks(self):
         self.touched = True
-        for cmd in d.commands(self.p.disks, self.p.before, self.p.loader):
+        for cmd in d.commands(self.p.disks, self.p.before, self.p.loader, self.p.rollback):
             self.r.run(list(cmd), input=cmd.input, retries=3 if cmd[0] == "partprobe" else 1)
         for name in self.stale:              # других Linux нет, значит это остатки прошлой установки
             self.r.run(["rm", "-f", MNT + "/boot/" + name])
@@ -273,6 +274,8 @@ class Install:
 
     def fstab(self):
         text = self.r.run(["genfstab", "-U", MNT], capture=True)
+        # после отката у подтома @ будет другой номер, монтируем только по имени
+        text = re.sub(r",subvolid=\d+", "", text)
         self.write("/etc/fstab", text)
 
     def settings(self):
@@ -352,7 +355,8 @@ class Install:
         images = "".join("initrd  /%s.img\n" % name for name in ucode()) + "initrd  /initramfs-linux.img\n"
         self.write("/boot/loader/loader.conf", "default arven.conf\ntimeout 4\nconsole-mode max\neditor no\n")
         self.write("/boot/loader/entries/arven.conf",
-                   "title   Arven Linux\nlinux   /vmlinuz-linux\n%soptions root=UUID=%s rw quiet\n" % (images, uuid))
+                   "title   Arven Linux\nlinux   /vmlinuz-linux\n%soptions root=UUID=%s%s rw quiet\n" % (
+                       images, uuid, " rootflags=subvol=@" if self.p.rollback else ""))
 
     def services(self):
         extra = ["bluetooth"] if self.p.desktop == "Arven Desktop" else []
@@ -432,7 +436,19 @@ class Install:
                        % (name, self.p.wm, self.item.url))
             self.own(self.home + "/arven-first-run.txt")
 
+    def rollback_tools(self):
+        """снимок перед каждым обновлением и удалением пакетов."""
+        with open(os.path.join(self.p.source, "bin", "arven-snapshot"), encoding="utf-8") as file:
+            self.write("/usr/local/bin/arven-snapshot", file.read(), mode=0o755)
+        self.write("/etc/pacman.d/hooks/00-arven-snapshot.hook",
+                   "[Trigger]\nOperation = Upgrade\nOperation = Remove\nType = Package\nTarget = *\n\n"
+                   "[Action]\nDescription = Снимок системы перед изменениями\nWhen = PreTransaction\n"
+                   "Exec = /usr/local/bin/arven-snapshot create pacman\n")
+
     def finish(self):
+        # в конце, чтобы сама установка не плодила снимки
+        if self.p.rollback:
+            self.rollback_tools()
         if self.failed:
             lines = "".join("# %s\n%s\n\n" % item for item in self.failed)
             self.write(self.home + "/arven-retry.sh", "#!/bin/sh\n# это не поставилось при установке\n\n" + lines,

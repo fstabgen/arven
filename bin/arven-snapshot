@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Снимки системы и откат на btrfs. Файлы в /home откат не трогает.
+
+sudo arven-snapshot list              показать снимки
+sudo arven-snapshot create [пометка]  сделать снимок
+sudo arven-snapshot rollback ИМЯ      вернуть систему к снимку, потом перезагрузиться
+
+Если система не загружается, то же из live-системы:
+  python3 arven-snapshot --device /dev/РАЗДЕЛ_С_СИСТЕМОЙ [--esp /dev/EFI] list | rollback ИМЯ
+--esp нужен только с systemd-boot.
+"""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+KEEP = 5
+SNAPSHOTS = Path("/.snapshots")
+BOOT = Path("/boot")
+STASH = Path("var/lib/arven/boot")         # копия ядра внутри системы: EFI-раздел в снимок не попадает
+TOP = Path("/run/arven-top")
+ESP = Path("/run/arven-esp")
+KERNEL = ("vmlinuz-*", "initramfs-*.img", "*-ucode.img")
+
+
+def run(*argv, check=True):
+    return subprocess.run([str(a) for a in argv], check=check, capture_output=True, text=True).stdout.strip()
+
+
+def kernel_files(folder):
+    return [path for pattern in KERNEL for path in sorted(folder.glob(pattern))]
+
+
+def copy_kernel(source, target):
+    target.mkdir(parents=True, exist_ok=True)
+    for path in kernel_files(source):
+        shutil.copyfile(path, target / path.name)
+
+
+def old_names(names, keep=KEEP):
+    """Что удалить: всё, кроме самых новых. Имена начинаются с даты."""
+    return sorted(names)[:-keep] if keep else sorted(names)
+
+
+def names(folder):
+    return sorted(p.name for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []
+
+
+def create(note):
+    if not os.path.ismount(SNAPSHOTS):
+        sys.exit("Нет подтома /.snapshots: при установке откат не включали")
+    if os.path.ismount(BOOT):
+        shutil.rmtree("/" / STASH, ignore_errors=True)
+        copy_kernel(BOOT, "/" / STASH)
+    name = time.strftime("%Y-%m-%d_%H-%M-%S")
+    note = re.sub(r"[^\w-]+", "-", note).strip("-")
+    if note:
+        name += "_" + note
+    run("btrfs", "subvolume", "snapshot", "/", SNAPSHOTS / name)
+    for stale in old_names(names(SNAPSHOTS)):
+        run("btrfs", "subvolume", "delete", SNAPSHOTS / stale, check=False)
+    print("Снимок " + name)
+
+
+def rollback(top, name, boot):
+    """top — смонтированный корень btrfs, boot — куда вернуть ядро (None, если оно внутри системы)."""
+    source = top / "@snapshots" / name
+    if not name or name.startswith(".") or "/" in name or not source.is_dir():
+        sys.exit("Нет такого снимка. Список: arven-snapshot list")
+    if boot is not None and not kernel_files(source / STASH):
+        sys.exit("В снимке нет копии ядра, откат оставил бы систему без модулей. Ничего не изменено.")
+    broken = top / ("@old-" + time.strftime("%Y-%m-%d_%H-%M-%S"))
+    (top / "@").rename(broken)
+    try:
+        run("btrfs", "subvolume", "snapshot", source, top / "@")
+    except subprocess.CalledProcessError:
+        broken.rename(top / "@")
+        raise
+    # снимок мог быть сделан посреди работы pacman
+    (top / "@" / "var/lib/pacman/db.lck").unlink(missing_ok=True)
+    if boot is not None:
+        copy_kernel(top / "@" / STASH, boot)
+    # прошлое состояние храним одно
+    for stale in old_names([n for n in names(top) if n.startswith("@old-")], keep=1):
+        run("btrfs", "subvolume", "delete", top / stale, check=False)
+    print("Готово. Перезагрузитесь: reboot. Прежняя система сохранена в " + broken.name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--device", help="раздел с системой (из live-системы)")
+    parser.add_argument("--esp", help="EFI-раздел (из live-системы, только systemd-boot)")
+    parser.add_argument("action", choices=("list", "create", "rollback"))
+    parser.add_argument("name", nargs="?", default="")
+    args = parser.parse_args()
+    if os.geteuid() != 0:
+        sys.exit("Нужны права root: sudo arven-snapshot " + args.action)
+    if args.action == "create":
+        create(args.name)
+        return
+    if args.action == "list" and not args.device:
+        print("\n".join(names(SNAPSHOTS)) or "Снимков пока нет")
+        return
+    device = args.device or run("findmnt", "-nvo", "SOURCE", "/")
+    mounted = []
+    try:
+        TOP.mkdir(parents=True, exist_ok=True)
+        run("mount", "-o", "subvolid=5", device, TOP)
+        mounted.append(TOP)
+        if args.action == "list":
+            print("\n".join(names(TOP / "@snapshots")) or "Снимков пока нет")
+            return
+        boot = BOOT if not args.device and os.path.ismount(BOOT) else None
+        if args.esp:
+            ESP.mkdir(parents=True, exist_ok=True)
+            run("mount", args.esp, ESP)
+            mounted.append(ESP)
+            boot = ESP
+        elif args.device and (TOP / "@" / "boot").is_dir() and not kernel_files(TOP / "@" / "boot"):
+            sys.exit("Ядро лежит на EFI-разделе: добавьте --esp /dev/РАЗДЕЛ")
+        rollback(TOP, args.name, boot)
+    finally:
+        for point in reversed(mounted):
+            run("umount", point, check=False)
+
+
+if __name__ == "__main__":
+    main()

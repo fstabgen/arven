@@ -261,6 +261,25 @@ class Leftovers(unittest.TestCase):
         self.assertEqual(inst.resource_warnings(disks, "Arven Desktop", 5, 8 * d.GiB), [])
         self.assertEqual(len(inst.resource_warnings(disks, "GNOME", 600, d.GiB)), 2)
 
+    def test_rollback_layout(self):
+        for loader in ("systemd-boot", "grub"):
+            job = make(loader=loader)
+            disks = d.snapshot(job.p.disks)
+            root = next(p for disk in disks for p in disk["parts"] if p["mount"] == "/")
+            root["format"] = "btrfs"
+            job.p = job.p._replace(disks=disks, rollback=True)
+            state, log = run(job)
+            self.assertIsNone(state["error"])
+            for text in ("subvolume create /mnt/@", "chattr +C /mnt/@images", "subvol=@,compress=zstd:1",
+                         "/mnt/.snapshots", "00-arven-snapshot.hook", "btrfs-progs"):
+                self.assertIn(text, log)
+            self.assertLess(log.index("subvol=@,"), log.index("pacstrap"))
+
+    def test_no_rollback_by_default(self):
+        state, log = run(make())
+        self.assertNotIn("subvolume", log)
+        self.assertNotIn("arven-snapshot", log)
+
 
 if __name__ == "__main__":
     unittest.main()

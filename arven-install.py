@@ -53,6 +53,7 @@ class App(get.UI):
         self.disks = disks
         self.bios, self.real = bios, install
         self.written, self.result, self.loader = False, None, "grub"
+        self.rollback = False
         self.before = d.snapshot(disks)
         self.title = "разметка дисков"
         self.colors = {}
@@ -588,7 +589,9 @@ class App(get.UI):
         repo, aur = desktops.packages(self.desktop, self.wm)
         lines += [("пользователь: %s · компьютер: %s · пояс: %s" % (self.user, self.host, self.timezone), get.WHITE),
                   ("внешний вид: %s · вход: %s" % (look, desktops.find(self.desktop).login), get.WHITE),
-                  ("загрузчик: %s · помощник AUR: %s" % (loader, self.aur), get.WHITE), ("", get.TEXT),
+                  ("загрузчик: %s · помощник AUR: %s" % (loader, self.aur), get.WHITE),
+                  ("откат обновлений: %s" % ("да, подтома btrfs" if self.rollback else "нет"), get.WHITE),
+                  ("", get.TEXT),
                   ("стол, из репозиториев: " + " ".join(repo), get.TEXT)]
         if aur:
             lines.append(("стол, из AUR: " + " ".join(aur), get.TEXT))
@@ -597,7 +600,7 @@ class App(get.UI):
         for source, packages in sw.by_source(self.chosen).items():
             lines.append(("%s: %s" % (source, " ".join(packages)), get.TEXT))
         lines += [("", get.TEXT), ("команды для дисков:", get.DIM)]
-        for cmd in d.commands(self.disks, self.before, loader):
+        for cmd in d.commands(self.disks, self.before, loader, self.rollback):
             prefix = "echo '%s' | " % cmd.input.strip() if cmd.input else ""
             lines.append((prefix + shlex.join(cmd), get.TEXT))
         return lines
@@ -613,6 +616,14 @@ class App(get.UI):
                 return "back"
             loader = ("systemd-boot", "grub")[index]
         self.loader = loader
+        # откат: только когда корень btrfs, по умолчанию выключен
+        self.rollback = False
+        if any(p["mount"] == "/" and p["format"] == "btrfs" for disk in self.disks for p in disk["parts"]):
+            index = self.menu("rollback", "включить откат обновлений?",
+                              ["нет — обычный btrfs", "да — снимок перед обновлением и удалением пакетов"], esc=True)
+            if index is None:
+                return "back"
+            self.rollback = index == 1
         cache.save(ANSWERS, {"user": self.user, "host": self.host, "timezone": self.timezone,
                              "passwords": self.passwords, "desktop": self.desktop, "wm": self.wm,
                              "aur": self.aur, "software": self.chosen})
@@ -622,7 +633,7 @@ class App(get.UI):
             # пароли в план не попадают
             json.dump({"user": self.user, "host": self.host, "timezone": self.timezone,
                        "desktop": self.desktop, "wm": self.wm, "loader": loader, "aur": self.aur, "software": sorted(self.chosen),
-                       "disks": self.disks}, file, ensure_ascii=False, indent=2)
+                       "disks": self.disks, "rollback": self.rollback}, file, ensure_ascii=False, indent=2)
         state = {"top": 0, "max": 0}
 
         def draw():
@@ -656,7 +667,8 @@ class App(get.UI):
         if self.real and not self.confirm():
             return "back"
         plan = inst.Plan(self.user, self.host, self.timezone, dict(self.passwords), self.desktop, self.wm,
-                         self.loader, self.aur, set(self.chosen), self.disks, self.before, self.bios, HERE)
+                         self.loader, self.aur, set(self.chosen), self.disks, self.before, self.bios, HERE,
+                         self.rollback)
         delay = float(os.environ.get("ARVEN_DELAY", "1.2"))
         job = inst.Install(plan, inst.Runner(self.real, LOG, delay=delay))
         state = inst.new_state(job)
