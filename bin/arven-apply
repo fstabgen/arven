@@ -270,9 +270,9 @@ def apps_menu():
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
     data.mkdir(parents=True, exist_ok=True)
     write(data / "arven-update.desktop",
-          "[Desktop Entry]\nType=Application\nName=Arven Update\nComment=Обновление Arven\n"
-          f'Exec="{ROOT / "bin" / "arven-update"}" --wait\n'
-          "Terminal=true\nIcon=system-software-update\nCategories=System;\n")
+          "[Desktop Entry]\nType=Application\nName=Arven Update\nComment=Обновления и снимки системы\n"
+          f'Exec=quickshell -p "{ROOT / "update-ui"}"\n'
+          "Terminal=false\nIcon=system-software-update\nCategories=System;\n")
 
 
 def main():

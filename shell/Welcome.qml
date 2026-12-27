@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 
 // Окно приветствия поверх всего на первом экране.
@@ -13,7 +14,10 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
+    FileView { id: versionFile; path: window.shell.root + "/VERSION"; blockLoading: true }
+
     WelcomeScene {
+        version: versionFile.text().trim()
         anchors.fill: parent
         keys: window.shell.settings.keys
         keep: false

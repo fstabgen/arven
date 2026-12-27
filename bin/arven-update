@@ -3,11 +3,23 @@
 #
 #   arven-update            проверить и обновить, если есть что
 #   arven-update --check    только проверить
+#   arven-update --status   то же для окна обновлений: строки ключ=значение
+#   arven-update --gui      обновить без вопросов; пароль sudo читается со входа
 #   arven-update --force    переустановить ту же версию
 #   arven-update --wait     не закрывать окно в конце (запуск из «Пуска»)
 set -euo pipefail
 
 mode="${1:-}"
+
+# уровень по версии 01.1 или 01.1.2: сменилась первая цифра, вторая или что-то мельче
+level() {
+    local -a a b
+    IFS=. read -ra a <<<"$1"
+    IFS=. read -ra b <<<"$2"
+    if ((10#${a[0]:-0} != 10#${b[0]:-0})); then echo "глобальное"
+    elif ((10#${a[1]:-0} != 10#${b[1]:-0})); then echo "крупное"
+    else echo "мелкое"; fi
+}
 if [[ $mode == --wait ]]; then
     trap 'echo; read -rp "Enter — закрыть окно " _' EXIT
 fi
@@ -19,7 +31,7 @@ dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
 command -v git >/dev/null || sudo pacman -S git
 
 # в кэше лежит только копия с GitHub, её можно смело переписывать
-echo "Ищу обновления Arven…"
+[[ $mode == --status ]] || echo "Ищу обновления Arven…"
 if [[ -d $repo/.git ]]; then
     git -C "$repo" fetch -q origin "$branch" || { echo "Не удалось связаться с GitHub. Проверь сеть."; exit 1; }
     git -C "$repo" reset -q --hard FETCH_HEAD
@@ -31,18 +43,36 @@ fi
 
 new="$(git -C "$repo" rev-parse HEAD)"
 old="$(cat "$dir/.version" 2>/dev/null || true)"
+# до появления файла VERSION была версия 01.1
+have="$(cat "$dir/VERSION" 2>/dev/null || echo 01.1)"
+next="$(cat "$repo/VERSION" 2>/dev/null || echo 01.1)"
+kind="$(level "$have" "$next")"
+log() {
+    if [[ -n $old ]] && git -C "$repo" cat-file -e "$old^{commit}" 2>/dev/null; then
+        git -C "$repo" log --format="$1%s" "$old..$new"
+    fi
+}
+if [[ $mode == --status ]]; then
+    echo "current=$have"
+    echo "new=$next"
+    if [[ $old != "$new" ]]; then
+        echo "level=$kind"
+        log "change="
+    fi
+    exit 0
+fi
 if [[ $old == "$new" && $mode != --force ]]; then
     echo "Установлена последняя версия (${new:0:7})."
     exit 0
 fi
 if [[ -e $dir && $mode != --force ]]; then
-    echo "Есть обновление: ${old:0:7}${old:+ → }${new:0:7}"
-    if [[ -n $old ]] && git -C "$repo" cat-file -e "$old^{commit}" 2>/dev/null; then
-        git -C "$repo" log --format='  • %s' "$old..$new"
-    fi
+    echo "Доступно $kind обновление: $have → $next (${old:0:7}${old:+ → }${new:0:7})"
+    log "  • "
     [[ $mode == --check ]] && exit 0
-    read -rp "Обновить? [Y/n] " answer
-    [[ $answer == "" || $answer == [yYдД]* ]] || exit 0
+    if [[ $mode != --gui ]]; then
+        read -rp "Обновить? [Y/n] " answer
+        [[ $answer == "" || $answer == [yYдД]* ]] || exit 0
+    fi
 elif [[ $mode == --check ]]; then
     echo "Arven ещё не установлен."
     exit 0
@@ -53,7 +83,15 @@ mapfile -t packages < "$repo/packages.txt"
 mapfile -t missing < <(pacman -T "${packages[@]}")
 if ((${#missing[@]})); then
     echo "Не хватает: ${missing[*]}"
-    sudo pacman -S "${missing[@]}"
+    if [[ $mode == --gui ]]; then
+        # код 3: окну нужен пароль, чтобы доставить пакеты
+        IFS= read -r password || exit 3
+        [[ -n $password ]] || exit 3
+        printf '%s\n' "$password" | sudo -S -k -p '' pacman -S --noconfirm --needed "${missing[@]}"
+        unset password
+    else
+        sudo pacman -S "${missing[@]}"
+    fi
 fi
 
 # сама программа живёт вне кэша, чтобы чистка кэша ничего не сломала
