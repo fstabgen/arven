@@ -57,6 +57,7 @@
     "minimize": "<super> KEY_M",
     "settings": "<super> KEY_I",
     "screenshot": "KEY_SYSRQ | <super> <shift> KEY_S",
+    "server": "<super> KEY_DELETE",
     "screenshot_full": "<super> KEY_SYSRQ | <super> <shift> KEY_A"
   },
   "autostart": [],

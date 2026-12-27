@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// Первое приветствие Arven Desktop: горы, название, пара фраз и главные клавиши.
+// Первое приветствие Arven Desktop: знак, название и главные клавиши.
 // Только QtQuick, без Quickshell: сцену можно открыть и проверить отдельно.
 Rectangle {
     id: scene
@@ -10,7 +10,7 @@ Rectangle {
 
     property string version: "01.1"
     property var keys: ({})          // раздел keys из настроек
-    property int step: 0             // 0 приветствие, 1 речь, 2 клавиши
+    property int step: 0             // 0 приветствие, 1 клавиши
     property bool keep: false
     property real rise: 0
     property real title: 0
@@ -18,13 +18,6 @@ Rectangle {
     signal finished(bool keep)
 
     readonly property real unit: Math.min(width / 1280, height / 720)
-    readonly property var speech: [
-        "это твоя система.",
-        "здесь нет лишнего: ставь только то, что нужно тебе.",
-        "всё можно настроить, и ничего не обязательно.",
-        "начнём с пары клавиш."
-    ]
-
     function pretty(value, fallback) {
         return (value || fallback).split("|")[0].trim()
             .replace(/<super>/g, "Win").replace(/<shift>/g, "Shift").replace(/<alt>/g, "Alt").replace(/<ctrl>/g, "Ctrl")
@@ -33,7 +26,7 @@ Rectangle {
 
     function next() {
         if (intro.running) { intro.complete(); return }
-        if (step < 2) step += 1
+        if (step < 1) step += 1
         else finished(keep)
     }
 
@@ -48,52 +41,48 @@ Rectangle {
         id: intro
         running: true
         PauseAnimation { duration: 500 }
-        NumberAnimation { target: scene; property: "rise"; to: 1; duration: 1800; easing.type: Easing.OutCubic }
+        NumberAnimation { target: scene; property: "rise"; to: 1; duration: 1400; easing.type: Easing.OutCubic }
         NumberAnimation { target: scene; property: "title"; to: 1; duration: 900 }
         PauseAnimation { duration: 300 }
         NumberAnimation { target: scene; property: "hello"; to: 1; duration: 900 }
     }
 
-    // две горы на весь экран, выезжают снизу
+    // две горы из знака Arven (те же точки, что в assets/make-logo.py)
     Shape {
         id: mountains
-        width: scene.width
-        height: scene.height
-        y: (1 - scene.rise) * scene.height
-        opacity: scene.step === 0 ? 1 : 0.07
+        readonly property real k: 0.62 * scene.unit
+        width: 560 * k
+        height: 334 * k
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: parent.height * 0.22 + (1 - scene.rise) * 40 * scene.unit
+        opacity: scene.step === 0 ? scene.rise : 0
         preferredRendererType: Shape.CurveRenderer
-        Behavior on opacity { NumberAnimation { duration: 700 } }
 
         ShapePath {
             fillColor: "white"
             strokeColor: "transparent"
-            startX: 0; startY: mountains.height
-            PathLine { x: mountains.width * 0.33; y: mountains.height * 0.50 }
-            PathLine { x: mountains.width * 0.66; y: mountains.height }
+            scale: Qt.size(mountains.k, mountains.k)
+            PathSvg { path: "M280 0 L545 229 L503 270 L280 80 L57 270 L15 229 Z" }
         }
-        // вторая отделена от первой чёрной гранью
         ShapePath {
             fillColor: "white"
-            strokeColor: "black"
-            strokeWidth: 10 * scene.unit
-            joinStyle: ShapePath.MiterJoin
-            startX: mountains.width * 0.34; startY: mountains.height + 20
-            PathLine { x: mountains.width * 0.66; y: mountains.height * 0.62 }
-            PathLine { x: mountains.width; y: mountains.height + 20 }
+            strokeColor: "transparent"
+            scale: Qt.size(mountains.k, mountains.k)
+            PathSvg { path: "M280 172 L434 312 L370 334 L280 252 L190 334 L126 312 Z" }
         }
     }
 
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: parent.height * 0.14
-        spacing: 26 * scene.unit
+        y: parent.height * 0.60
+        spacing: 18 * scene.unit
         visible: scene.step === 0
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             opacity: scene.title
             text: "arven v" + scene.version
             color: "white"
-            font.pixelSize: 64 * scene.unit
+            font.pixelSize: 40 * scene.unit
             font.letterSpacing: 14 * scene.unit
             font.weight: Font.Light
         }
@@ -102,38 +91,15 @@ Rectangle {
             opacity: scene.hello
             text: "добро пожаловать"
             color: "#b8b8b8"
-            font.pixelSize: 24 * scene.unit
+            font.pixelSize: 18 * scene.unit
             font.letterSpacing: 4 * scene.unit
         }
     }
 
     Column {
         anchors.centerIn: parent
-        spacing: 24 * scene.unit
-        visible: scene.step === 1
-        Repeater {
-            model: scene.step === 1 ? scene.speech : []
-            Text {
-                id: phrase
-                required property string modelData
-                required property int index
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: modelData
-                color: "white"
-                opacity: 0
-                font.pixelSize: 26 * scene.unit
-                SequentialAnimation on opacity {
-                    PauseAnimation { duration: phrase.index * 1100 }
-                    NumberAnimation { to: 1; duration: 800 }
-                }
-            }
-        }
-    }
-
-    Column {
-        anchors.centerIn: parent
         spacing: 12 * scene.unit
-        visible: scene.step === 2
+        visible: scene.step === 1
         Repeater {
             model: [
                 [scene.pretty(scene.keys.launcher, "<super> KEY_D"), "пуск и поиск"],
@@ -143,6 +109,7 @@ Rectangle {
                 [scene.pretty(scene.keys.close, "<super> KEY_C"), "закрыть окно"],
                 ["Alt + Tab", "переключить окна"],
                 ["Win + 1…9", "рабочие столы"],
+                [scene.pretty(scene.keys.server, "<super> KEY_DELETE").replace("DELETE", "Del"), "серверный режим"],
                 ["Win + мышь", "двигать окно, правой кнопкой менять размер"],
                 [scene.pretty(scene.keys.screenshot, "<super> <shift> KEY_S"), "скриншот"]
             ]
@@ -195,7 +162,7 @@ Rectangle {
         anchors.top: parent.top
         anchors.margins: 24 * scene.unit
         opacity: scene.hello
-        text: (scene.step < 2 ? "enter дальше" : "enter начать") + " · esc пропустить"
+        text: (scene.step < 1 ? "enter дальше" : "enter начать") + " · esc пропустить"
         color: "#707070"
         font.pixelSize: 15 * scene.unit
     }

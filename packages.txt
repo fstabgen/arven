@@ -6,6 +6,8 @@ zsh
 firefox
 swaylock
 swayidle
+foot
+wlopm
 networkmanager
 bluez
 bluez-utils

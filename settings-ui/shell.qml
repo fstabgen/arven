@@ -87,6 +87,7 @@ ShellRoot {
             { path: "keys.settings", label: "Настройки" },
             { path: "keys.screenshot", label: "Скриншот области" },
             { path: "keys.screenshot_full", label: "Скриншот экрана" },
+            { path: "keys.server", label: "Серверный режим" },
             { path: "keys.close", label: "Закрыть окно" },
             { path: "keys.fullscreen", label: "Во весь экран" },
             { path: "keys.minimize", label: "Свернуть (none = выкл.)" }
