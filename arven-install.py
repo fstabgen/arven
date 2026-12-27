@@ -790,6 +790,19 @@ class App(get.UI):
             step = max(0, step + (1 if result == "next" else -1))
 
 
+def console_messages(level=None, path="/proc/sys/kernel/printk"):
+    """сообщения ядра пишутся в консоль поверх окна. возвращает прежние настройки."""
+    try:
+        with open(path) as file:
+            old = file.read()
+        if level is not None:
+            with open(path, "w") as file:
+                file.write(level)
+        return old
+    except OSError:                         # не root или не Linux: оставляем как есть
+        return None
+
+
 def main():
     if not sys.stdin.isatty():
         sys.exit("нужен терминал.")
@@ -808,6 +821,7 @@ def main():
         sys.exit("диски не найдены.")
     get.COLORS[:] = PART_COLORS
     app = App(all_disks, bios=bios, install=install)
+    printk = console_messages("1") if not demo else None     # в журнале ядра (dmesg) всё остаётся
     app.open()
     app.size = tuple(get.shutil.get_terminal_size())
     try:
@@ -816,6 +830,8 @@ def main():
         pass
     finally:
         app.close()
+        if printk:
+            console_messages(printk)
     if not app.written:
         print("диски не изменены.")
     elif app.result:
