@@ -7,8 +7,8 @@ import "ui/Style.js" as Style
 ShellRoot {
     FloatingWindow {
         title: "Arven Update"
-        implicitWidth: 640
-        implicitHeight: 520
+        implicitWidth: 720
+        implicitHeight: 600
         color: Style.bg
         onClosed: Qt.quit()
 

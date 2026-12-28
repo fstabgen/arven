@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Arven Store: программы из списка установщика в уже установленной системе.
+
+    arven-store list              список для окна (JSON)
+    arven-store install НАЗВАНИЕ  поставить; запускается в терминале, пароль спрашивает sudo
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from installer import software as sw          # noqa: E402
+
+FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+# что ещё сделать после установки
+AFTER = {"Bluetooth": ["sudo", "systemctl", "enable", "--now", "bluetooth"],
+         "Docker": ["sudo", "systemctl", "enable", "--now", "docker.socket"]}
+HINTS = {"Rust": "осталось выполнить: rustup default stable",
+         "Docker": "чтобы запускать без sudo: sudo usermod -aG docker $USER (даёт права уровня root)"}
+
+
+def lines(*argv):
+    """Вывод программы по строкам; пусто, если её нет или она не справилась."""
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, check=False)
+    except OSError:
+        return set()
+    return set(done.stdout.split()) if done.returncode == 0 else set()
+
+
+def is_installed(soft, packages, flatpaks):
+    if soft.source == "flatpak":
+        return all(name in flatpaks for name in soft.packages)
+    if soft.source == "github":             # в списке ссылка, а не имя пакета
+        return any(name.lower() in (soft.name.lower(), soft.name.lower() + "-desktop",
+                                    soft.name.lower() + "-bin") for name in packages)
+    return all(name in packages for name in soft.packages)
+
+
+def listing():
+    packages = lines("pacman", "-Qq")
+    flatpaks = lines("flatpak", "list", "--app", "--columns=application")
+    return [{"name": s.name, "cat": s.cat, "source": s.source, "about": s.about, "details": s.details,
+             "installed": is_installed(s, packages, flatpaks)} for s in sw.SOFTWARE]
+
+
+def run(*argv, **kw):
+    print("$ " + " ".join(argv), flush=True)
+    subprocess.run(argv, check=True, **kw)
+
+
+def aur_helper():
+    for name, package, _ in sw.AUR_HELPERS:
+        if shutil.which(name):
+            return name
+    name, package = sw.AUR_HELPERS[0][:2]
+    print("нужен помощник AUR, ставлю " + name)
+    run("sudo", "pacman", "-S", "--needed", "base-devel", "git")
+    with tempfile.TemporaryDirectory() as folder:
+        run("git", "clone", "https://aur.archlinux.org/%s.git" % package, folder)
+        run("makepkg", "-si", cwd=folder)
+    return name
+
+
+def install(soft):
+    if soft.source == "pacman":
+        if soft.name == "Steam" and "multilib" not in lines("pacman-conf", "--repo-list"):
+            print("Steam берётся из репозитория multilib. включить его и обновить всю систему?")
+            if input("[y/N] ").strip().lower() not in ("y", "д"):
+                return False
+            run("sudo", "sed", "-i", r"/^#\[multilib\]/,/^#Include/ s/^#//", "/etc/pacman.conf")
+            run("sudo", "pacman", "-Syu")
+        run("sudo", "pacman", "-S", "--needed", *soft.packages)
+    elif soft.source == "aur":
+        print("пакет из AUR: его собрали не в Arch. перед сборкой загляните в PKGBUILD.")
+        run(aur_helper(), "-S", "--needed", *soft.packages)
+    elif soft.source == "flatpak":
+        if not shutil.which("flatpak"):
+            run("sudo", "pacman", "-S", "--needed", "flatpak")
+        run("sudo", "flatpak", "remote-add", "--if-not-exists", "flathub", FLATHUB)
+        run("sudo", "flatpak", "install", "flathub", *soft.packages)
+    else:
+        if os.uname().machine != "x86_64":
+            print("эта программа есть только для x86_64.")
+            return False
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, "download.pkg.tar.zst")
+            run("curl", "-fL", soft.packages[0], "-o", file)
+            run("sudo", "pacman", "-U", file)
+    if soft.name in AFTER:
+        run(*AFTER[soft.name])
+    return True
+
+
+def main(argv):
+    if argv == ["list"]:
+        print(json.dumps(listing(), ensure_ascii=False))
+        return 0
+    if len(argv) != 2 or argv[0] != "install":
+        sys.exit(__doc__.strip())
+    soft = next((s for s in sw.SOFTWARE if s.name == argv[1]), None)
+    if not soft:
+        sys.exit("нет такой программы: " + argv[1])
+    code = 0
+    try:
+        if install(soft):
+            print("\nготово: " + soft.name)
+            if soft.name in HINTS:
+                print(HINTS[soft.name])
+    except (subprocess.CalledProcessError, OSError):
+        print("\nне получилось. если пакет не скачался (404), сначала обновите систему: sudo pacman -Syu")
+        code = 1
+    except (KeyboardInterrupt, EOFError):
+        print("\nотменено")
+        code = 1
+    if sys.stdin.isatty():
+        try:
+            input("\nEnter — закрыть окно ")
+        except (KeyboardInterrupt, EOFError):
+            pass
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

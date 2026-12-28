@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import "ui"
 import "ui/Style.js" as Style
@@ -12,7 +13,8 @@ ColumnLayout {
     spacing: 12
 
     property string root
-    property int tab: 0
+    // «Arven Store» в «Пуске» открывает окно сразу на магазине
+    property int tab: Quickshell.env("ARVEN_TAB") === "store" ? 2 : 0
     property string status: ""
     property bool busy: check.running || action.running
 
@@ -123,7 +125,15 @@ ColumnLayout {
     RowLayout {
         ArButton { text: "Обновления"; active: page.tab === 0; onClicked: page.tab = 0 }
         ArButton { text: "Снимки"; active: page.tab === 1; onClicked: page.tab = 1 }
+        ArButton { text: "Магазин"; active: page.tab === 2; onClicked: page.tab = 2 }
         Item { Layout.fillWidth: true }
+    }
+
+    Store {
+        visible: page.tab === 2
+        root: page.root
+        Layout.fillWidth: true
+        Layout.fillHeight: true
     }
 
     // ---------- обновления ----------

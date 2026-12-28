@@ -266,13 +266,17 @@ def seed():
 
 
 def apps_menu():
-    """«Arven Update» в «Пуске»."""
+    """«Arven Update» и «Arven Store» в «Пуске»."""
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
     data.mkdir(parents=True, exist_ok=True)
     write(data / "arven-update.desktop",
           "[Desktop Entry]\nType=Application\nName=Arven Update\nComment=Обновления и снимки системы\n"
           f'Exec=quickshell -p "{ROOT / "update-ui"}"\n'
           "Terminal=false\nIcon=system-software-update\nCategories=System;\n")
+    write(data / "arven-store.desktop",
+          "[Desktop Entry]\nType=Application\nName=Arven Store\nComment=Программы из списка установщика\n"
+          f'Exec=env ARVEN_TAB=store quickshell -p "{ROOT / "update-ui"}"\n'
+          "Terminal=false\nIcon=system-software-install\nCategories=System;\n")
 
 
 def main():
