@@ -15,3 +15,12 @@ function items(pinned, windows, lookup) {
     windows.forEach(function (window) { add(lookup(window.appId), window.appId).windows.push(window); });
     return list;
 }
+
+// Заезжает ли какое-нибудь окно этого стола на место дока. Всё в долях экрана,
+// area: { left, right, top }, док прижат к нижнему краю.
+function covered(windows, space, area) {
+    return windows.some(function (view) {
+        return view.space === space && view.y + view.h > area.top
+            && view.x < area.right && view.x + view.w > area.left;
+    });
+}

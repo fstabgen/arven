@@ -6,9 +6,12 @@ arven-workspaces go ID N        переключить экран ID на сто
 """
 import json
 import os
+import queue
 import socket
 import struct
 import sys
+import threading
+import time
 
 
 def connect():
@@ -33,14 +36,14 @@ def receive(stream):
     return json.loads(stream.read(struct.unpack("=I", header)[0]))
 
 
-def views(output, gone=None):
+def views(output, gone=()):
     """Окна экрана по столам. Отдельное соединение, чтобы не смешать ответ с событиями."""
     stream = connect()
     send(stream, "window-rules/list-views")
     area, current = output["geometry"], output["workspace"]["x"]
     found = []
     for view in receive(stream):
-        if view.get("id") == gone and gone is not None or view.get("output-id") != output["id"] or view.get("role") != "toplevel" \
+        if view.get("id") in gone or view.get("output-id") != output["id"] or view.get("role") != "toplevel" \
                 or not view.get("mapped") or view.get("minimized"):
             continue
         g = view["geometry"]
@@ -53,14 +56,17 @@ def views(output, gone=None):
     return found
 
 
-def report(output, switching=False, gone=None):
+def report(output, switching=False, gone=()):
     space = output["workspace"]
     print(json.dumps({"id": output["id"], "name": output["name"], "windows": views(output, gone),
                       "current": space["x"], "count": space["grid_width"], "switching": switching}), flush=True)
 
 
 # после этих событий список окон на столах другой
-WINDOWS = ("view-mapped", "view-unmapped", "view-minimized", "view-set-output", "view-workspace-changed")
+WINDOWS = ("view-mapped", "view-unmapped", "view-minimized", "view-set-output", "view-workspace-changed",
+           "view-geometry-changed")
+# пока окно тащат, события идут на каждое движение мыши: перечитываем окна не чаще этого
+PAUSE = 0.08
 
 
 def outputs():
@@ -77,14 +83,34 @@ def watch():
         report(output)
     send(stream, "window-rules/events/watch",
          {"events": ["wset-workspace-changed", "output-added", "plugin-activation-state-changed", *WINDOWS]})
-    active = {}  # экран -> какие плагины сейчас переключают столы
+    # события читает отдельный поток: так можно ждать и их, и конца паузы
+    inbox = queue.Queue()
+
+    def read():
+        try:
+            while True:
+                inbox.put(receive(stream))
+        except SystemExit:
+            inbox.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
+    active = {}       # экран -> какие плагины сейчас переключают столы
+    due, gone = None, set()   # когда перечитать окна и какие из них уже закрыты
     while True:
-        message = receive(stream)
-        if message.get("event") in WINDOWS:
-            view = message.get("view") or {}
-            gone = view.get("id") if message["event"] == "view-unmapped" else None
+        try:
+            message = inbox.get(timeout=None if due is None else max(0, due - time.monotonic()))
+        except queue.Empty:
             for output in outputs():
                 report(output, bool(active.get(output["id"])), gone)
+            due, gone = None, set()
+            continue
+        if message is None:
+            return
+        if message.get("event") in WINDOWS:
+            if message["event"] == "view-unmapped":
+                gone.add((message.get("view") or {}).get("id"))
+            if due is None:
+                due = time.monotonic() + PAUSE
             continue
         output = message.get("output-data") or message.get("output")
         if not isinstance(output, dict):

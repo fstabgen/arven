@@ -39,7 +39,7 @@ ShellRoot {
             { path: "windows.buttons", label: "Кнопки окна", type: "buttons" }
         ] },
         { title: "Панель", fields: [
-            { path: "panel.mode", label: "Вид", type: "choice", options: ["solid", "center", "islands", "gnome"] },
+            { path: "panel.mode", label: "Вид", type: "choice", options: ["solid", "center", "islands", "dock"] },
             { path: "panel.position", label: "Положение", type: "choice", options: ["bottom", "top"] },
             { path: "panel.height", label: "Высота", type: "int", from: 32, to: 64, step: 2 },
             { path: "panel", label: "Виджеты", type: "panel" }
@@ -430,7 +430,7 @@ ShellRoot {
                 model: field.options
                 ArButton {
                     required property string modelData
-                    text: ({ solid: "сплошная", center: "по центру", islands: "островами", gnome: "как в GNOME", bottom: "снизу", top: "сверху",
+                    text: ({ solid: "сплошная", center: "по центру", islands: "островами", dock: "док", bottom: "снизу", top: "сверху",
                         flat: "без ускорения", adaptive: "с ускорением" })[modelData] || modelData
                     primary: choice.current === modelData
                     onClicked: {

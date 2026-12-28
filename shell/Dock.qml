@@ -5,15 +5,20 @@ import Quickshell.Widgets
 import "ui/Style.js" as Style
 import "js/Dock.js" as Dock
 
-// Док как в GNOME (panel.mode = "gnome"). На пустом столе он виден, при открытых окнах
-// прячется и выезжает поверх них, если подвести курсор к нижнему краю.
+// Док (panel.mode = "dock"). Виден, пока окна его не задевают; если окно заезжает на его место,
+// прячется и выезжает поверх, когда курсор подводят к нижнему краю.
 // Место на экране он не занимает.
 PanelWindow {
     id: dock
     property var shell
     readonly property var space: shell.workspaces[screen.name]
-    // на этом столе есть несвёрнутое окно
-    readonly property bool covered: space !== undefined && space.windows.some(view => view.space === space.current)
+    // какое-то окно этого стола заезжает на место дока
+    readonly property bool covered: {
+        if (space === undefined) return false
+        const left = (screen.width - box.width) / 2 / screen.width
+        return Dock.covered(space.windows, space.current,
+                            { left: left, right: 1 - left, top: 1 - (size + 6) / screen.height })
+    }
     readonly property bool shown: !covered || shell.launcherOpen || hover.hovered || linger.running
     readonly property int size: shell.dockHeight
     readonly property var items: Dock.items(shell.settings.panel.pinned, Array.from(ToplevelManager.toplevels.values),

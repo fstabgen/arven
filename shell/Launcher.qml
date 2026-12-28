@@ -93,7 +93,7 @@ Scope {
         { name: "panel solid", hint: "сплошная панель", run: () => shell.save(s => s.panel.mode = "solid") },
         { name: "panel center", hint: "логотип и док по центру", run: () => shell.save(s => s.panel.mode = "center") },
         { name: "panel islands", hint: "панель островами", run: () => shell.save(s => s.panel.mode = "islands") },
-        { name: "panel gnome", hint: "прячущийся док, как в GNOME", run: () => shell.save(s => s.panel.mode = "gnome") },
+        { name: "panel dock", hint: "только док", run: () => shell.save(s => s.panel.mode = "dock") },
         { name: "update", hint: "обновить Arven (без обновления системы)", run: () => inTerminal(["sh", "-c", '"$0"; echo; read -r -p "Enter — закрыть " _', shell.root + "/bin/arven-update"]) },
         { name: "dnd", hint: hub.quiet ? "уведомления скрыты, включить" : "не беспокоить", run: () => hub.quietRequested() },
         { name: "lock", hint: "заблокировать", run: () => hub.session("lock") },
@@ -184,12 +184,12 @@ Scope {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
             readonly property var panelOptions: hub.shell.settings.panel
-            readonly property bool gnome: panelOptions.mode === "gnome"
-            readonly property bool fromTop: !gnome && panelOptions.position === "top"
+            readonly property bool docked: panelOptions.mode === "dock"
+            readonly property bool fromTop: !docked && panelOptions.position === "top"
             // сколько места оставить под панель или док
-            readonly property int clear: gnome ? hub.shell.dockHeight + 14 : panelOptions.height + 9
+            readonly property int clear: docked ? hub.shell.dockHeight + 14 : panelOptions.height + 9
             property bool trayOpen: false
-            readonly property string side: gnome || panelOptions.mode === "center" || panelOptions.center.split(" ").includes("launcher") ? "center"
+            readonly property string side: docked || panelOptions.mode === "center" || panelOptions.center.split(" ").includes("launcher") ? "center"
                                          : panelOptions.right.split(" ").includes("launcher") ? "right" : "left"
             readonly property var rows: hub.commandMode ? hub.commandRows(input.text) : hub.appRows(input.text)
 
@@ -431,10 +431,10 @@ Scope {
                                 onClicked: { hub.active = false; hub.builtins[0].run() }
                             }
                         }
-                        // в режиме gnome панели нет, поэтому значки из трея живут здесь, за стрелкой
+                        // в режиме «док» панели нет, поэтому значки из трея живут здесь, за стрелкой
                         Rectangle {
                             id: arrow
-                            visible: window.gnome
+                            visible: window.docked
                             x: 46
                             anchors.verticalCenter: parent.verticalCenter
                             width: 34
@@ -457,7 +457,7 @@ Scope {
                             }
                         }
                         Rectangle {
-                            visible: window.gnome && window.trayOpen
+                            visible: window.docked && window.trayOpen
                             x: 8
                             y: -height - 8
                             width: Math.max(icons.implicitWidth, empty.visible ? empty.implicitWidth : 0) + 16

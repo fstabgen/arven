@@ -50,8 +50,8 @@ def build(s):
     awake = (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "arven-awake").exists()
     off = 0 if awake else int(s["power"]["screen_off_min"])
 
-    if s["panel"]["mode"] not in ("solid", "center", "islands", "gnome"):
-        sys.exit("panel.mode: solid, center, islands или gnome")
+    if s["panel"]["mode"] not in ("solid", "center", "islands", "dock"):
+        sys.exit("panel.mode: solid, center, islands или dock")
     check_tiles(s["launcher"]["tiles"])
     height = int(win["title_height"])
     decorator = "pixdecor" if win["rounded"] and pixdecor_ready() else "decoration"
@@ -236,6 +236,8 @@ def upgrade(user):
     """Переносит настройки прошлых версий, не трогая то, что меняли руками."""
     version = user.get("version", 1)
     panel = user.get("panel", {})
+    if panel.get("mode") == "gnome":
+        panel["mode"] = "dock"
     if version < 3:
         # столы с панели убраны, на их месте док
         if panel.get("left") == "launcher workspaces windows":

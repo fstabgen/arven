@@ -13,8 +13,8 @@ ShellRoot {
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/arven"
     property var settings: null
     property var workspaces: ({})   // по имени экрана
-    // panel.mode "gnome": вместо панели один прячущийся док
-    readonly property bool gnome: settings !== null && settings.panel.mode === "gnome"
+    // panel.mode "dock": вместо панели один док
+    readonly property bool docked: settings !== null && settings.panel.mode === "dock"
     readonly property int dockHeight: settings ? Math.max(56, settings.panel.height + 12) : 56
     readonly property bool launcherOpen: launcher.active
 
@@ -42,7 +42,7 @@ ShellRoot {
     }
 
     Variants {
-        model: app.settings && !app.gnome ? Quickshell.screens : []
+        model: app.settings && !app.docked ? Quickshell.screens : []
         Panel {
             required property var modelData
             screen: modelData
@@ -51,7 +51,7 @@ ShellRoot {
     }
 
     Variants {
-        model: app.gnome ? Quickshell.screens : []
+        model: app.docked ? Quickshell.screens : []
         Dock {
             required property var modelData
             screen: modelData
