@@ -8,11 +8,18 @@ stamp="$data/wayfire/arven-pixdecor"
 version="$(wayfire --version)"
 [[ -f $stamp && $(<"$stamp") == "$version" ]] && exit 0
 
+# сборка C++ на всех ядрах может съесть память и подвесить систему:
+# оставляем одно ядро свободным и берём по ядру на каждые ~1.5 ГБ доступной памяти
+cores=$(($(nproc) - 1))
+free_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+((cores > free_kb / 1500000)) && cores=$((free_kb / 1500000))
+((cores < 1)) && cores=1
+
 source="${XDG_CACHE_HOME:-$HOME/.cache}/arven/pixdecor"
 rm -f "$stamp"
 if { [[ -d $source/.git ]] || git clone -q https://github.com/soreau/pixdecor "$source"; } &&
     git -C "$source" checkout -q "$pixdecor_commit" &&
-    wayfire-plugin install "$source"; then
+    nice -n 19 taskset -c "0-$((cores - 1))" wayfire-plugin install "$source"; then
     mkdir -p "${stamp%/*}"
     echo "$version" >"$stamp"
 else

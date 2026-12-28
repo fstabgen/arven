@@ -759,6 +759,13 @@ class App(get.UI):
             g.put(x, y + 10, "прошло %d:%02d" % divmod(spent, 60), get.DIM)
             if view["grown"]:
                 g.put(x + width - 4, y + 10, "%3d%%" % int(value * 100), get.HEAD)
+        # компиляция плагина занимает все ядра и память: предупреждаем заранее
+        if step.title == "файлы Arven" and not over:
+            warning = "сейчас интерфейс может зависнуть, это нормально"
+            if not view["playing"]:
+                g.put(x, y + 11, warning[:width], get.WHITE)
+            elif view["game"].h + 1 < height:
+                g.put(x, y + height - 1, warning[:width], get.WHITE)
         if error:
             text = textwrap.wrap(error, width)[:8] + ["журнал: " + LOG]
             for row, line in enumerate(text, y + 12):
