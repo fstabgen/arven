@@ -62,7 +62,7 @@ class Plan(unittest.TestCase):
         d.assign(self.disks, self.disks[0]["parts"][0], "efi")
         self.assertEqual(d.problems(self.disks, "grub"), [])
         text = [" ".join(c) for c in d.commands(self.disks, self.before, "grub")]
-        self.assertIn("mount /dev/sda1 /mnt", text)
+        self.assertIn("mount -t ext4 /dev/sda1 /mnt", text)
         self.assertIn("mount --mkdir /dev/nvme0n1p1 /mnt/boot/efi", text)
         self.assertFalse(any("nvme" in c and not c.startswith("mount") for c in text))
         # 260 МБ EFI от Windows тесен для systemd-boot

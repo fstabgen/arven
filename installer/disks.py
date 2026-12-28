@@ -343,19 +343,24 @@ def commands(disks, before, loader, rollback=False):
                 mounts[part["mount"]] = part["path"]
     # systemd-boot читает ядра только из самого EFI-раздела
     efi_point = "/boot" if loader == "systemd-boot" else "/boot/efi"
+    # после mkfs ждём udev, а тип называем сами: mount не должен угадывать по старой метке
     result = table + ([Cmd(["udevadm", "settle"])] if table else []) + fill
+    if fill:
+        result.append(Cmd(["udevadm", "settle"]))
+    kind = next((["-t", part["format"]] for disk in disks for part in disk["parts"]
+                 if part["mount"] == "/" and part["format"]), [])
     if "/" in mounts and rollback:
         layout = subvolumes(disks, mounts)
-        result.append(Cmd(["mount", mounts["/"], "/mnt"]))
+        result.append(Cmd(["mount", *kind, mounts["/"], "/mnt"]))
         result += [Cmd(["btrfs", "subvolume", "create", "/mnt/" + name]) for name in layout]
         # образы виртуалок без копирования при записи, иначе они сильно фрагментируются
         result.append(Cmd(["chattr", "+C", "/mnt/@images"]))
         result.append(Cmd(["umount", "/mnt"]))
         for name, point in layout.items():
             options = "subvol=%s,compress=zstd:1" % name
-            result.append(Cmd(["mount", "--mkdir", "-o", options, mounts["/"], ("/mnt" + point).rstrip("/")]))
+            result.append(Cmd(["mount", "--mkdir", *kind, "-o", options, mounts["/"], ("/mnt" + point).rstrip("/")]))
     elif "/" in mounts:
-        result.append(Cmd(["mount", mounts["/"], "/mnt"]))
+        result.append(Cmd(["mount", *kind, mounts["/"], "/mnt"]))
     for key, point in (("/home", "/home"), ("efi", efi_point)):
         if key in mounts:
             result.append(Cmd(["mount", "--mkdir", mounts[key], "/mnt" + point]))

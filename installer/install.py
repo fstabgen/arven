@@ -247,7 +247,17 @@ class Install:
     def disks(self):
         self.touched = True
         for cmd in d.commands(self.p.disks, self.p.before, self.p.loader, self.p.rollback):
-            self.r.run(list(cmd), input=cmd.input, retries=3 if cmd[0] == "partprobe" else 1)
+            try:
+                self.r.run(list(cmd), input=cmd.input, retries=3 if cmd[0] == "partprobe" else 1)
+            except InstallError as error:
+                if cmd[0] != "mount":
+                    raise
+                # настоящая причина отказа mount есть только в журнале ядра
+                kernel = self.r.run(["dmesg"], capture=True, check=False, cleanup=True)
+                found = [line for line in kernel.splitlines() if re.search("btrfs|ext4|fat", line, re.I)]
+                for line in found[-15:]:
+                    self.r.log(line)
+                raise InstallError("\n".join([str(error)] + found[-2:])) from None
         for name in self.stale:              # других Linux нет, значит это остатки прошлой установки
             self.r.run(["rm", "-f", MNT + "/boot/" + name])
 

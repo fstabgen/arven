@@ -27,7 +27,6 @@
     "logo": true,
     "switcher": true,
     "hide_empty": true,
-    "welcome": true,
     "switch_ms": 400
   },
   "power": {

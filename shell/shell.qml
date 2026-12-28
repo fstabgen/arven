@@ -45,21 +45,6 @@ ShellRoot {
         }
     }
 
-    // приветствие: один раз, при первой загрузке настроек
-    property bool welcoming: false
-    property bool welcomed: false
-    onSettingsChanged: if (settings && !welcomed) { welcomed = true; welcoming = settings.desktop.welcome === true }
-
-    function closeWelcome(keep) {
-        welcoming = false
-        save(next => next.desktop.welcome = keep)
-    }
-
-    LazyLoader {
-        active: app.welcoming
-        Welcome { shell: app }
-    }
-
     Screenshot { id: screenshot; shell: app }
 
     Launcher {

@@ -52,7 +52,6 @@ ShellRoot {
             { path: "launcher.tiles", label: "Виджеты (порядок меняется перетаскиванием прямо в «Пуске»)", type: "widgets" }
         ] },
         { title: "Поведение", fields: [
-            { path: "desktop.welcome", label: "Приветствие при следующем входе", type: "bool" },
             { path: "desktop.hide_empty", label: "Не показывать пустые столы в индикаторе", type: "bool" },
             { path: "desktop.switcher", label: "Индикатор столов вместо анимации переезда", type: "bool" },
             { path: "desktop.switch_ms", label: "Сколько виден индикатор столов, мс", type: "int", from: 150, to: 1500, step: 50 },
