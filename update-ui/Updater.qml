@@ -71,7 +71,8 @@ ColumnLayout {
                 ask("Нужно доставить пакеты. Введите пароль:", update)
                 return
             }
-            status = code === 0 ? "Обновлено. Перезайдите в систему." : "Не получилось: " + errors.text.trim()
+            status = code === 0 ? "Обновлено. Перезагрузите компьютер, чтобы всё применилось." : "Не получилось: " + errors.text.trim()
+            if (code === 0) rebootNeeded = true
             refresh()
         })
     }

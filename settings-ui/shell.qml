@@ -48,6 +48,7 @@ ShellRoot {
         { title: "Пуск", fields: [
             { path: "launcher.city", label: "Город для погоды" },
             { path: "launcher.media", label: "Плитка «что играет» с cava", type: "bool" },
+            { path: "launcher.hidden", label: "Скрытые программы, по имени .desktop-файла на строку", type: "lines" },
             { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" },
             { path: "launcher.tiles", label: "Виджеты (порядок меняется перетаскиванием прямо в «Пуске»)", type: "widgets" }
         ] },

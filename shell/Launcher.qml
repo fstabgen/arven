@@ -60,7 +60,9 @@ Scope {
     }
 
     function appList() {
-        return Array.from(DesktopEntries.applications.values).filter(e => !e.noDisplay)
+        // служебные ярлыки, которые приезжают вместе с пакетами
+        const hidden = shell.settings.launcher.hidden || []
+        return Array.from(DesktopEntries.applications.values).filter(e => !e.noDisplay && hidden.indexOf(e.id) < 0)
             .map(e => ({ name: e.name, generic: e.genericName || "", id: e.id,
                          keywords: Array.from(e.keywords || []).join(" "), entry: e }))
     }

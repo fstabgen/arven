@@ -76,6 +76,10 @@
     "city": "",
     "face": "",
     "media": true,
+    "hidden": [
+      "foot", "footclient", "foot-server", "cmake-gui", "qv4l2", "qvidcap",
+      "avahi-discover", "bssh", "bvnc", "lstopo"
+    ],
     "tiles": [
       {
         "type": "clock"
