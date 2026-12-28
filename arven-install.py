@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""установщик Arven. без --install ничего не записывает: это репетиция.
+"""установщик Arven. на установочной флешке это настоящая установка, в другой системе — репетиция.
 
-    python3 arven-install.py             настоящие диски, только чтение
-    python3 arven-install.py --install   НАСТОЯЩАЯ установка (только с установочной флешки)
+    python3 arven-install.py             с флешки УСТАНОВКА, иначе настоящие диски только на чтение
+    python3 arven-install.py --check     репетиция: настоящие диски, ничего не записывается
     python3 arven-install.py --demo      выдуманные диски (--bios — как на компьютере без UEFI)
 
 окно, логотип, цвета и клавиши — те же, что при подключении к сети (get.py).
@@ -882,9 +882,11 @@ def main():
     if not sys.stdin.isatty():
         sys.exit("нужен терминал.")
     demo = "--demo" in sys.argv
-    install = "--install" in sys.argv
-    if demo and install:
-        sys.exit("--demo и --install вместе не работают.")
+    check = "--check" in sys.argv
+    if "--install" in sys.argv and (demo or check):
+        sys.exit("--install не работает вместе с --demo и --check.")
+    # на установочной флешке ставим по умолчанию. до слова yes диски всё равно не трогаются
+    install = not demo and not check and ("--install" in sys.argv or os.path.isdir("/run/archiso"))
     if install and os.geteuid() != 0:
         sys.exit("для установки нужны права root.")
     bios = "--bios" in sys.argv if demo else not os.path.isdir("/sys/firmware/efi")
