@@ -175,6 +175,16 @@ def ucode():
     return ["intel-ucode"] if "GenuineIntel" in text else ["amd-ucode"] if "AuthenticAMD" in text else []
 
 
+def branch(source):
+    """из какой ветки взят установщик; None, если это не клон git."""
+    try:
+        found = subprocess.run(["git", "-C", source, "rev-parse", "--abbrev-ref", "HEAD"],
+                               capture_output=True, text=True)
+    except OSError:
+        return None
+    return found.stdout.strip() if found.returncode == 0 else None
+
+
 def gpu():
     try:
         out = subprocess.run(["lspci"], capture_output=True, text=True).stdout.lower()
@@ -372,6 +382,10 @@ class Install:
                 with open(MNT + share + "/.version", "w", encoding="utf-8") as file:
                     file.write(found.stdout)
         self.own(self.home + "/.local")
+        if branch(self.p.source) == "main":
+            # иначе первое же обновление предложит «вернуться» на stable
+            self.write(self.home + "/.config/arven/channel", "main\n")
+            self.own(self.home + "/.config")
         try:
             self.as_user(share + "/bin/arven-pixdecor")
         except InstallError:
