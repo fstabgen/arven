@@ -386,6 +386,8 @@ class Install:
                 self.chroot("grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi",
                             "--bootloader-id=Arven", "--recheck")
             self.chroot("sed", "-i", 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Arven"/', "/etc/default/grub")
+            # сообщения systemd при загрузке видны: quiet из стандартной строки Arch убираем
+            self.chroot("sed", "-i", r"/^GRUB_CMDLINE_LINUX_DEFAULT=/ s/\bquiet\b *//", "/etc/default/grub")
             self.write("/etc/default/grub", '\nGRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX %s"\n' % CONSOLE_COLORS,
                        append=True)
             if "os-prober" in self.base_packages():
@@ -397,7 +399,7 @@ class Install:
         images = "".join("initrd  /%s.img\n" % name for name in ucode()) + "initrd  /initramfs-linux.img\n"
         self.write("/boot/loader/loader.conf", "default arven.conf\ntimeout 4\nconsole-mode max\neditor no\n")
         self.write("/boot/loader/entries/arven.conf",
-                   "title   Arven Linux\nlinux   /vmlinuz-linux\n%soptions root=UUID=%s%s rw quiet %s\n" % (
+                   "title   Arven Linux\nlinux   /vmlinuz-linux\n%soptions root=UUID=%s%s rw %s\n" % (
                        images, uuid, " rootflags=subvol=@" if self.p.rollback else "", CONSOLE_COLORS))
 
     def services(self):
