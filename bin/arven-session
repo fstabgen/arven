@@ -16,4 +16,15 @@ cat "$ARVEN_DIR/assets/banner.txt" 2>/dev/null
 
 # сообщения Wayfire не должны лезть на экран; они остаются в журнале
 log="${XDG_STATE_HOME:-$HOME/.local/state}/arven/wayfire.log"
-exec wayfire -c "${XDG_CONFIG_HOME:-$HOME/.config}/arven/wayfire.ini" >"$log" 2>&1
+config="${XDG_CONFIG_HOME:-$HOME/.config}/arven/wayfire.ini"
+wayfire -c "$config" >"$log" 2>&1
+status=$?
+# без 3D-ускорения (часто в виртуалках) Wayfire не может создать отрисовщик:
+# тогда запускаем его ещё раз, с отрисовкой на процессоре. первая попытка остаётся в .first
+if grep -q "Failed to create renderer" "$log"; then
+    mv "$log" "$log.first"
+    printf '\n3D-ускорения нет: рисую на процессоре, будет медленнее.\n'
+    export LIBGL_ALWAYS_SOFTWARE=1 WLR_RENDERER_ALLOW_SOFTWARE=1
+    exec wayfire -c "$config" >"$log" 2>&1
+fi
+exit $status
