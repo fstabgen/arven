@@ -23,6 +23,10 @@ BOOT_FILES = ("vmlinuz-linux", "initramfs-linux.img", "initramfs-linux-fallback.
               "amd-ucode.img")
 LINUX_FS = ("ext4", "ext3", "btrfs", "xfs", "f2fs", "crypto_LUKS", "LVM2_member")
 ESP_PEEK = "/run/arven-esp"
+MIRRORLIST = "/etc/pacman.d/mirrorlist"
+# запасные зеркала, если из списка флешки не отвечает ни одно
+SPARE_MIRRORS = ("https://geo.mirror.pkgbuild.com/$repo/os/$arch",
+                 "https://mirror.yandex.ru/archlinux/$repo/os/$arch")
 NEEDED = ("lsblk", "sgdisk", "sfdisk", "wipefs", "partprobe", "udevadm", "mkfs.ext4", "mkfs.fat", "mkfs.btrfs",
           "mkswap", "pacstrap", "genfstab", "arch-chroot", "curl")
 
@@ -210,6 +214,27 @@ class Install:
     def mounted(self, mount):
         return next((p for disk in self.p.disks for p in disk["parts"] if p["mount"] == mount), None)
 
+    def mirror(self):
+        """ищет отвечающее зеркало и ставит его первым: иначе pacman ждёт таймаута на каждом файле."""
+        if not self.r.real:
+            self.r.run(["curl", "-fsSI", "--max-time", "10", "https://geo.mirror.pkgbuild.com"])
+            return
+        try:
+            with open(MIRRORLIST, encoding="utf-8") as file:
+                text = file.read()
+        except OSError:
+            text = ""
+        listed = [line.split("=", 1)[1].strip() for line in text.splitlines()
+                  if line.strip().startswith("Server") and "=" in line]
+        for server in dict.fromkeys(listed[:4] + list(SPARE_MIRRORS)):
+            url = server.replace("$repo", "core").replace("$arch", os.uname().machine) + "/core.db"
+            if self.r.run(["curl", "-fsSIL", "--max-time", "10", url], capture=True, check=False):
+                if listed[:1] != [server]:
+                    self.r.write(MIRRORLIST, "Server = %s\n%s" % (server, text))
+                return
+        raise InstallError("ни одно зеркало Arch не отвечает. проверьте интернет или включите другую сеть, "
+                           "например раздачу с телефона")
+
     # ── шаги ──
     def preflight(self):
         found = d.problems(self.p.disks, self.p.loader, self.p.bios)
@@ -225,7 +250,7 @@ class Install:
                 raise InstallError("не хватает программ: " + ", ".join(missing))
             if disk_state(self.rescan()) != disk_state(self.p.before):
                 raise InstallError("диски изменились после составления плана. запустите установщик заново")
-        self.r.run(["curl", "-fsSI", "--max-time", "10", "https://geo.mirror.pkgbuild.com"], retries=3)
+        self.mirror()
         self.r.run(["timedatectl", "set-ntp", "true"], check=False)
         self.check_esp()
 
