@@ -307,7 +307,7 @@ def main():
     if save and os.environ.get("WAYLAND_DISPLAY"):
         subprocess.Popen([str(ROOT / "bin" / "arven-idle")], start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"Готово: {CONFIG / 'wayfire.ini'}")
+    print(f"конфиг: {CONFIG / 'wayfire.ini'}")
 
 
 if __name__ == "__main__":
