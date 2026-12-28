@@ -158,8 +158,6 @@ mkdir -p "$(dirname "$dir")"
 rm -rf "$dir.new" "$dir.old"
 cp -r "$repo" "$dir.new"
 rm -rf "$dir.new/.git"
-# тестовые кнопки анимаций в stable не нужны, даже если файл забыли удалить
-if [[ $branch == stable ]]; then rm -f "$dir.new/update-ui/Debug.qml"; fi
 echo "$new" >"$dir.new/.version"
 echo "$next" >"$dir.new/VERSION"
 [[ -e $dir ]] && mv "$dir" "$dir.old"

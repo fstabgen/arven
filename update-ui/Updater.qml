@@ -41,7 +41,6 @@ Item {
     property real ceiling: 0
     property bool updated: false
     property bool wantsReboot: false
-    property bool demo: false           // анимации крутят кнопки из Debug.qml, ничего не ставится
 
     function refresh() {
         check.running = true
@@ -108,8 +107,7 @@ Item {
     }
 
     function start() {
-        if (demo) begin()
-        else if (needsPassword) ask("Нужно доставить пакеты. Введите пароль:", update)
+        if (needsPassword) ask("Нужно доставить пакеты. Введите пароль:", update)
         else update("")
     }
 
@@ -128,31 +126,9 @@ Item {
     }
 
     function press() {
-        if (wantsReboot) { if (!demo) reboot.running = true }
+        if (wantsReboot) reboot.running = true
         else if (level !== "" && !updated) start()
-        else if (!demo) { updated = false; refresh() }
-    }
-
-    function test(name) {
-        demo = true
-        if (name === "сброс") {
-            demo = false
-            filling = updated = wantsReboot = false
-            status = ""
-            refresh()
-        } else if (name === "нет обновления") {
-            filling = updated = wantsReboot = false
-            level = ""
-        } else if (name === "есть обновление") {
-            filling = updated = wantsReboot = false
-            level = "тестовое"
-            next = "99.9"
-            changes = ["проверка анимаций"]
-        } else if (name === "запуск") begin()
-        else if (name === "+15%" && filling) advance(progress + 0.15, Math.min(1, progress + 0.2))
-        else if (name === "конец" && filling) finish(false)
-        else if (name === "конец с перезагрузкой" && filling) finish(true)
-        else if (name === "ошибка" && filling) fail("Не получилось: это проверка")
+        else { updated = false; refresh() }
     }
 
     Timer {
@@ -162,7 +138,7 @@ Item {
             page.filling = false
             page.updated = true
             page.level = ""
-            if (!page.demo) check.running = true
+            check.running = true
         }
     }
     Timer {
@@ -243,21 +219,33 @@ Item {
     anchors.margins: 20
     spacing: 12
 
+    // вкладки делят ширину окна поровну
     RowLayout {
         opacity: 1 - flood.amount
         enabled: !page.filling
-        z: 2
-        ArButton { text: "Обновления"; active: page.tab === 0; onClicked: page.tab = 0 }
-        ArButton { text: "Снимки"; active: page.tab === 1; onClicked: page.tab = 1 }
-        ArButton { text: "Магазин"; active: page.tab === 2; onClicked: page.tab = 2 }
-        Item { Layout.fillWidth: true }
-        Drop {
-            visible: page.tab === 0 && page.channel !== ""
-            enabled: !page.busy
-            options: ["stable", "main"]
-            value: page.channel
-            onPicked: name => { page.updated = false; page.setChannel(name) }
+        Layout.fillWidth: true
+        spacing: 8
+        component Tab: ArButton {
+            required property int number
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            active: page.tab === number
+            onClicked: page.tab = number
         }
+        Tab { text: "Обновления"; number: 0 }
+        Tab { text: "Снимки"; number: 1; visible: page.rollbackOn }
+        Tab { text: "Магазин"; number: 2 }
+    }
+    // ветка обновлений — в правом углу под вкладками
+    Drop {
+        visible: page.tab === 0 && page.channel !== ""
+        enabled: !page.busy
+        opacity: 1 - flood.amount
+        Layout.alignment: Qt.AlignRight
+        z: 2
+        options: ["stable", "main"]
+        value: page.channel
+        onPicked: name => { page.updated = false; page.setChannel(name) }
     }
 
     Store {
@@ -328,12 +316,6 @@ Item {
             }
         }
         Item { Layout.fillHeight: true; visible: page.level === "" }
-        // тестовая панель: только в ветке main
-        Loader {
-            Layout.fillWidth: true
-            source: page.channel === "main" ? "Debug.qml" : ""
-            onLoaded: item.page = page
-        }
     }
 
     // ---------- снимки ----------
@@ -342,20 +324,12 @@ Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: 10
-        Text {
-            visible: !page.rollbackOn
-            Layout.fillWidth: true
-            text: "Откат не включён. Он выбирается при установке, для корня на btrfs."
-            wrapMode: Text.Wrap
-            color: Style.muted
-            font.pixelSize: 14
-        }
         ListView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             spacing: 6
-            model: page.rollbackOn ? page.snapshots : []
+            model: page.snapshots
             delegate: Rectangle {
                 id: row
                 required property string modelData
@@ -389,7 +363,6 @@ Item {
             ArButton {
                 text: "Сделать снимок"
                 primary: true
-                visible: page.rollbackOn
                 enabled: !page.busy
                 onClicked: page.ask("Пароль, чтобы сделать снимок:",
                                     password => page.snapshot(["create", "manual"], password, "Снимок сделан"))
