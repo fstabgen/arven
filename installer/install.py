@@ -35,6 +35,11 @@ Plan = collections.namedtuple(
     defaults=(False,))
 Step = collections.namedtuple("Step", "title func seconds fatal quick")
 
+# палитра текстовой консоли: зелёный (цвета 2 и 10) заменён на серый, чтобы «OK» от systemd не бросался в глаза
+CONSOLE_COLORS = ("vt.default_red=0,170,136,170,0,170,0,170,85,255,170,255,85,255,85,255 "
+                  "vt.default_grn=0,0,136,85,0,0,170,170,85,85,170,255,85,85,255,255 "
+                  "vt.default_blu=0,0,136,0,170,170,170,170,85,85,170,85,255,255,255,255")
+
 
 class InstallError(Exception):
     pass
@@ -381,6 +386,8 @@ class Install:
                 self.chroot("grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi",
                             "--bootloader-id=Arven", "--recheck")
             self.chroot("sed", "-i", 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Arven"/', "/etc/default/grub")
+            self.write("/etc/default/grub", '\nGRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX %s"\n' % CONSOLE_COLORS,
+                       append=True)
             if "os-prober" in self.base_packages():
                 self.write("/etc/default/grub", "\nGRUB_DISABLE_OS_PROBER=false\n", append=True)
             self.chroot("grub-mkconfig", "-o", "/boot/grub/grub.cfg")
@@ -390,8 +397,8 @@ class Install:
         images = "".join("initrd  /%s.img\n" % name for name in ucode()) + "initrd  /initramfs-linux.img\n"
         self.write("/boot/loader/loader.conf", "default arven.conf\ntimeout 4\nconsole-mode max\neditor no\n")
         self.write("/boot/loader/entries/arven.conf",
-                   "title   Arven Linux\nlinux   /vmlinuz-linux\n%soptions root=UUID=%s%s rw quiet\n" % (
-                       images, uuid, " rootflags=subvol=@" if self.p.rollback else ""))
+                   "title   Arven Linux\nlinux   /vmlinuz-linux\n%soptions root=UUID=%s%s rw quiet %s\n" % (
+                       images, uuid, " rootflags=subvol=@" if self.p.rollback else "", CONSOLE_COLORS))
 
     def services(self):
         extra = ["bluetooth"] if self.p.desktop == "Arven Desktop" else []
