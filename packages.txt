@@ -8,6 +8,8 @@ swaylock
 swayidle
 foot
 wlopm
+xorg-xwayland
+xcb-util-cursor
 networkmanager
 bluez
 bluez-utils
