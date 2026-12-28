@@ -2,10 +2,16 @@
 """Arven Store: программы из списка установщика в уже установленной системе.
 
     arven-store list              список для окна (JSON)
-    arven-store install НАЗВАНИЕ  поставить; запускается в терминале, пароль спрашивает sudo
+    arven-store install НАЗВАНИЕ  поставить из терминала, пароль спрашивает sudo
+    arven-store gui НАЗВАНИЕ      то же для окна: вопросы и ответы идут строками через stdin/stdout
+    arven-store info НАЗВАНИЕ     версия и размер пакета (JSON)
 """
+import codecs
 import json
 import os
+import pty
+import re
+import select
 import shutil
 import subprocess
 import sys
@@ -44,7 +50,7 @@ def is_installed(soft, packages, flatpaks):
 def listing():
     packages = lines("pacman", "-Qq")
     flatpaks = lines("flatpak", "list", "--app", "--columns=application")
-    return [{"name": s.name, "cat": s.cat, "source": s.source, "about": s.about, "details": s.details,
+    return [{"name": s.name, "cat": s.cat, "source": s.source, "about": s.about, "details": s.details, "packages": list(s.packages),
              "installed": is_installed(s, packages, flatpaks)} for s in sw.SOFTWARE]
 
 
@@ -96,28 +102,142 @@ def install(soft):
     return True
 
 
+# ---------- установка из окна ----------
+# обычная установка запускается в невидимом терминале: sudo, pacman и yay спрашивают как всегда,
+# а окно получает их вопросы и присылает ответы. пароль нигде не сохраняется.
+PASSWORD = "ARVEN_PASSWORD:"
+YESNO = re.compile(r"\[[YyДд]/[NnНн]\]\s*:?\s*$")
+ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-Z\\-_])")
+INFO_KEYS = {"Version": "версия", "Download Size": "скачать", "Installed Size": "на диске",
+             "Licenses": "лицензия", "URL": "сайт"}
+
+
+def info(soft):
+    """Что pacman знает о первом пакете программы."""
+    if soft.source not in ("pacman", "aur"):
+        return {}
+    tool = "pacman"
+    if soft.source == "aur":
+        tool = next((name for name, _, _ in sw.AUR_HELPERS if shutil.which(name)), "")
+        if not tool:
+            return {}
+    try:
+        done = subprocess.run([tool, "-Si", soft.packages[0]], capture_output=True, text=True, timeout=20,
+                              env=dict(os.environ, LC_ALL="C.UTF-8"), check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    found = {}
+    for line in ANSI.sub("", done.stdout).splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() in INFO_KEYS and value.strip():
+            found.setdefault(INFO_KEYS[key.strip()], value.strip())
+    return found
+
+
+def question(text):
+    """Вопрос ли это и какой: password, yesno, text. None — обычная незаконченная строка."""
+    text = text.rstrip()
+    if text.endswith(PASSWORD) or re.search(r"(?i)(password|пароль)[^:]*:$", text):
+        return "password"
+    if YESNO.search(text):
+        return "yesno"
+    if text.endswith((":", "?")) or text.startswith("==>") and text.endswith("]"):
+        return "text"
+    return None
+
+
+def tell(**message):
+    try:
+        print(json.dumps(message, ensure_ascii=False), flush=True)
+    except OSError:                      # окно закрыли: установка всё равно доходит до конца
+        pass
+
+
+def gui(soft, command=None, quiet=1.0):
+    pid, master = pty.fork()
+    if pid == 0:
+        os.environ.update(ARVEN_STORE_GUI="1", SUDO_PROMPT=PASSWORD, TERM="dumb", PAGER="cat",
+                          SYSTEMD_PAGER="cat", EDITOR="cat", VISUAL="cat")
+        argv = command or [sys.executable, str(Path(__file__).resolve()), "install", soft.name]
+        os.execvp(argv[0], argv)
+
+    decode = codecs.getincrementaldecoder("utf-8")("replace").decode
+    rest, asked, listening = "", False, True
+    answers = b""
+    while True:
+        watch = [master] + ([sys.stdin.fileno()] if listening else [])
+        ready = select.select(watch, [], [], quiet)[0]
+        if master in ready:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                chunk = b""
+            if not chunk:
+                break
+            rest += decode(chunk)
+            *full, rest = rest.split("\n")
+            for line in full:
+                line = ANSI.sub("", line.rstrip("\r").split("\r")[-1])
+                if line.strip():
+                    tell(t="line", s=line)
+            asked = False
+        if listening and sys.stdin.fileno() in ready:
+            data = os.read(sys.stdin.fileno(), 4096)
+            if not data:                 # окна больше нет: на вопрос ответить некому
+                listening = False
+                if asked:
+                    os.write(master, b"\x03")
+                continue
+            answers += data
+            while b"\n" in answers:
+                line, answers = answers.split(b"\n", 1)
+                os.write(master, line if line == b"\x03" else line + b"\n")
+                asked, rest = False, ""
+        if not ready and rest and not asked:
+            text = ANSI.sub("", rest.split("\r")[-1]).strip()
+            kind = question(text)
+            if kind:
+                asked = True
+                if not listening:
+                    os.write(master, b"\x03")
+                tell(t="ask", kind=kind, s="" if kind == "password" else text)
+    ok = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+    tell(t="done", ok=ok)
+    if command is None:
+        lines("notify-send", "-a", "Arven Store", "-i", "system-software-install", "Arven Store",
+              soft.name + (": установлено" if ok else ": установить не получилось"))
+    return 0 if ok else 1
+
+
 def main(argv):
     if argv == ["list"]:
         print(json.dumps(listing(), ensure_ascii=False))
         return 0
-    if len(argv) != 2 or argv[0] != "install":
+    if len(argv) != 2 or argv[0] not in ("install", "gui", "info"):
         sys.exit(__doc__.strip())
     soft = next((s for s in sw.SOFTWARE if s.name == argv[1]), None)
     if not soft:
         sys.exit("нет такой программы: " + argv[1])
+    if argv[0] == "info":
+        print(json.dumps(info(soft), ensure_ascii=False))
+        return 0
+    if argv[0] == "gui":
+        return gui(soft)
     code = 0
     try:
         if install(soft):
             print("\nготово: " + soft.name)
             if soft.name in HINTS:
                 print(HINTS[soft.name])
+        else:
+            code = 1
     except (subprocess.CalledProcessError, OSError):
         print("\nне получилось. если пакет не скачался (404), сначала обновите систему: sudo pacman -Syu")
         code = 1
     except (KeyboardInterrupt, EOFError):
         print("\nотменено")
         code = 1
-    if sys.stdin.isatty():
+    if sys.stdin.isatty() and not os.environ.get("ARVEN_STORE_GUI"):
         try:
             input("\nEnter — закрыть окно ")
         except (KeyboardInterrupt, EOFError):

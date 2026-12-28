@@ -16,6 +16,8 @@ Item {
     property int tab: Quickshell.env("ARVEN_TAB") === "store" ? 2 : 0
     property string status: ""
     property bool busy: check.running || action.running
+    // идёт то, что нельзя обрывать
+    property bool working: action.running || store.installing
 
     property string current: ""
     property string next: ""
@@ -259,6 +261,7 @@ Item {
     }
 
     Store {
+        id: store
         visible: page.tab === 2
         root: page.root
         Layout.fillWidth: true

@@ -5,16 +5,25 @@ import Quickshell.Io
 import "ui"
 import "ui/Style.js" as Style
 
-// Магазин: тот же список программ, что в установщике.
-// Ставит arven-store в отдельном терминале: там видно ход и sudo сам спрашивает пароль.
-ColumnLayout {
+// Магазин: список программ установщика, карточка программы и установка прямо в ней.
+// Вопросы sudo, pacman и yay приходят из «arven-store gui», ответы уходят ему на вход.
+Item {
     id: store
-    spacing: 10
 
     property string root
     property var items: []
     property string category: ""
     property string status: ""
+
+    property string selected: ""        // открытая карточка
+    property var facts: ({})
+
+    property string target: ""          // что ставится или ставилось последним
+    property bool installing: installer.running
+    property var log: []
+    property string askKind: ""         // password, yesno, text
+    property string askText: ""
+    property string result: ""          // "", ok, failed
 
     readonly property var categories: items.map(i => i.cat).filter((c, n, all) => all.indexOf(c) === n)
     readonly property var shown: {
@@ -22,14 +31,46 @@ ColumnLayout {
         return items.filter(i => query ? (i.name + " " + i.about).toLowerCase().indexOf(query) >= 0
                                        : category === "" || i.cat === category)
     }
+    readonly property var app: items.find(i => i.name === selected) || null
     readonly property var sources: ({ pacman: "Arch", aur: "AUR", flatpak: "Flatpak", github: "GitHub" })
 
     function refresh() { list.running = true }
 
+    function open(name) {
+        selected = name
+        facts = {}
+        lookup.running = false
+        lookup.command = [root + "/bin/arven-store", "info", name]
+        lookup.running = true
+    }
+
     function install(name) {
-        status = "Ставлю «" + name + "» в окне терминала"
-        terminal.command = ["kitty", "-e", root + "/bin/arven-store", "install", name]
-        terminal.running = true
+        if (installer.running) return
+        target = name
+        log = []
+        result = ""
+        askKind = ""
+        installer.command = [root + "/bin/arven-store", "gui", name]
+        installer.running = true
+    }
+
+    function answer(text) {
+        askKind = ""
+        installer.write(text + "\n")
+    }
+
+    function receive(line) {
+        let message
+        try { message = JSON.parse(line) } catch (error) { return }
+        if (message.t === "line") {
+            log = log.concat([message.s]).slice(-200)
+        } else if (message.t === "ask") {
+            askKind = message.kind
+            askText = message.s
+        } else if (message.t === "done") {
+            result = message.ok ? "ok" : "failed"
+            askKind = ""
+        }
     }
 
     Process {
@@ -42,83 +83,245 @@ ColumnLayout {
         }
     }
     Process {
-        id: terminal
-        onExited: {
-            store.status = ""
+        id: lookup
+        stdout: StdioCollector {
+            onStreamFinished: { try { store.facts = JSON.parse(text) } catch (error) { store.facts = {} } }
+        }
+    }
+    Process {
+        id: installer
+        stdinEnabled: true
+        stdout: SplitParser { onRead: line => store.receive(line) }
+        onExited: exitCode => {
+            if (store.result === "") store.result = exitCode === 0 ? "ok" : "failed"
+            store.askKind = ""
             store.refresh()
         }
     }
 
     Component.onCompleted: refresh()
 
-    ArField {
-        id: search
-        Layout.fillWidth: true
-        placeholderText: "Найти программу…"
-    }
-    Flow {
-        Layout.fillWidth: true
-        spacing: 4
-        visible: search.text === ""
-        ArButton { text: "все"; active: store.category === ""; onClicked: store.category = "" }
-        Repeater {
-            model: store.categories
-            ArButton {
-                required property string modelData
-                text: modelData
-                active: store.category === modelData
-                onClicked: store.category = modelData
+    // ---------- список ----------
+    ColumnLayout {
+        anchors.fill: parent
+        visible: store.selected === ""
+        spacing: 10
+
+        ArField {
+            id: search
+            Layout.fillWidth: true
+            placeholderText: "Найти программу…"
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 4
+            visible: search.text === ""
+            ArButton { text: "все"; active: store.category === ""; onClicked: store.category = "" }
+            Repeater {
+                model: store.categories
+                ArButton {
+                    required property string modelData
+                    text: modelData
+                    active: store.category === modelData
+                    onClicked: store.category = modelData
+                }
             }
         }
-    }
-    ListView {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
-        spacing: 6
-        model: store.shown
-        ScrollBar.vertical: ScrollBar {}
-        delegate: Rectangle {
-            id: row
-            required property var modelData
-            width: ListView.view.width
-            height: 56
-            radius: Style.radius
-            color: Style.card
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 10
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Text { text: row.modelData.name; color: Style.text; font.pixelSize: 14; font.weight: Font.DemiBold }
-                    Text {
-                        text: store.sources[row.modelData.source] + " · " + row.modelData.about
-                        color: Style.muted
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
+        ListView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: 6
+            model: store.shown
+            ScrollBar.vertical: ScrollBar {}
+            delegate: Rectangle {
+                id: row
+                required property var modelData
+                width: ListView.view.width
+                height: 56
+                radius: Style.radius
+                color: over.containsMouse ? Style.hover : Style.card
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 10
+                    ColumnLayout {
                         Layout.fillWidth: true
+                        spacing: 2
+                        Text { text: row.modelData.name; color: Style.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Text {
+                            text: store.sources[row.modelData.source] + " · " + row.modelData.about
+                            color: Style.muted
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Text {
+                        text: store.installing && store.target === row.modelData.name ? "ставится…"
+                            : row.modelData.installed ? "Установлено" : "›"
+                        color: row.modelData.installed ? Style.muted : Style.accent
+                        font.pixelSize: text === "›" ? 22 : 13
                     }
                 }
-                ArButton {
-                    text: row.modelData.installed ? "Установлено" : "Установить"
-                    primary: !row.modelData.installed
-                    enabled: !row.modelData.installed && !terminal.running
-                    onClicked: store.install(row.modelData.name)
+                MouseArea {
+                    id: over
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: store.open(row.modelData.name)
                 }
             }
-            HoverHandler { id: hover }
-            ToolTip.visible: hover.hovered
-            ToolTip.delay: 700
-            ToolTip.text: row.modelData.details
+        }
+        Text {
+            visible: store.status !== ""
+            text: store.status
+            color: Style.muted
+            font.pixelSize: 13
         }
     }
-    Text {
-        visible: store.status !== ""
-        text: store.status
-        textFormat: Text.PlainText
-        color: Style.muted
-        font.pixelSize: 13
+
+    // ---------- карточка ----------
+    ColumnLayout {
+        id: card
+        anchors.fill: parent
+        visible: store.selected !== ""
+        spacing: 10
+
+        readonly property bool mine: store.target === store.selected
+
+        ArButton { text: "‹ Назад"; onClicked: store.selected = "" }
+
+        RowLayout {
+            spacing: 12
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Text { text: store.selected; color: Style.text; font.pixelSize: 26; font.weight: Font.DemiBold }
+                Text {
+                    text: store.app ? store.sources[store.app.source] + " · " + store.app.cat + " · " + store.app.about : ""
+                    color: Style.muted
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+            ArButton {
+                primary: enabled
+                enabled: !!store.app && !store.app.installed && !store.installing
+                text: card.mine && store.installing ? "Ставится…"
+                    : store.app && store.app.installed ? "Установлено"
+                    : store.installing ? "Ставится другая" : "Установить"
+                onClicked: store.install(store.selected)
+            }
+        }
+        Text {
+            text: store.app ? store.app.details : ""
+            color: Style.text
+            font.pixelSize: 14
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+        Text {
+            text: Object.keys(store.facts).map(key => key + ": " + store.facts[key]).join("   ·   ")
+            visible: text !== ""
+            textFormat: Text.PlainText
+            color: Style.muted
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+        RowLayout {
+            visible: !!store.app && store.app.source === "aur"
+            Text {
+                text: "Пакет из AUR собран не в Arch."
+                color: Style.muted
+                font.pixelSize: 12
+            }
+            ArButton {
+                text: "Посмотреть PKGBUILD"
+                onClicked: Qt.openUrlExternally("https://aur.archlinux.org/packages/" + store.app.packages[0])
+            }
+        }
+
+        // ход установки
+        Rectangle {
+            visible: card.mine && (store.installing || store.result !== "")
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: Style.radius
+            color: Style.side
+            ListView {
+                anchors.fill: parent
+                anchors.margins: 10
+                clip: true
+                model: store.log
+                onCountChanged: Qt.callLater(positionViewAtEnd)
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Text {
+                    required property string modelData
+                    width: ListView.view.width
+                    text: modelData
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WrapAnywhere
+                    color: Style.muted
+                    font.family: "JetBrains Mono"
+                    font.pixelSize: 12
+                }
+            }
+        }
+        Item { Layout.fillHeight: true; visible: !(card.mine && (store.installing || store.result !== "")) }
+
+        // вопрос от sudo, pacman или yay
+        Rectangle {
+            visible: card.mine && store.installing && store.askKind !== ""
+            Layout.fillWidth: true
+            implicitHeight: prompt.implicitHeight + 24
+            radius: Style.radius
+            color: Style.card
+            border.width: 1
+            border.color: Style.accent
+            ColumnLayout {
+                id: prompt
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
+                Text {
+                    text: store.askKind === "password" ? "Введите пароль, чтобы продолжить" : store.askText
+                    textFormat: Text.PlainText
+                    color: Style.text
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                RowLayout {
+                    ArField {
+                        id: reply
+                        visible: store.askKind !== "yesno"
+                        Layout.fillWidth: true
+                        echoMode: store.askKind === "password" ? TextInput.Password : TextInput.Normal
+                        placeholderText: store.askKind === "password" ? "пароль" : "ответ (пусто — по умолчанию)"
+                        onAccepted: send.clicked()
+                    }
+                    Item { Layout.fillWidth: true; visible: store.askKind === "yesno" }
+                    ArButton {
+                        id: send
+                        visible: store.askKind !== "yesno"
+                        primary: true
+                        text: "OK"
+                        onClicked: { const value = reply.text; reply.text = ""; store.answer(value) }
+                    }
+                    ArButton { visible: store.askKind === "yesno"; primary: true; text: "Да"; onClicked: store.answer("y") }
+                    ArButton { visible: store.askKind === "yesno"; text: "Нет"; onClicked: store.answer("n") }
+                    ArButton { text: "Отменить установку"; onClicked: { reply.text = ""; store.answer("\x03") } }
+                }
+            }
+        }
+        Text {
+            visible: card.mine && store.result !== ""
+            text: store.result === "ok" ? "Готово" : "Не получилось. Если пакет не скачался, сначала обновите систему: sudo pacman -Syu"
+            color: store.result === "ok" ? Style.accent : "#E0707A"
+            font.pixelSize: 14
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
     }
 }
