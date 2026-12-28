@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 
@@ -61,10 +62,18 @@ def pick(argv):
 def check():
     """все ли пакеты всех столов находятся в репозиториях и в AUR."""
     broken = False
+    # пустая база установленного: проверяем как на чистой системе, а не поверх того, что уже стоит
+    clean = tempfile.TemporaryDirectory()
+    os.symlink("/var/lib/pacman/sync", os.path.join(clean.name, "sync"))
     for item in desktops.DESKTOPS:
         repo, aur = desktops.packages(item.name, item.wms[0] if item.wms else None)
-        found = subprocess.run(["pacman", "-Sp", "--print-format", "%n"] + repo, capture_output=True, text=True)
-        problems = found.stderr.strip().splitlines() if found.returncode else []
+        found = subprocess.run(["pacman", "-Sp", "--noconfirm", "--dbpath", clean.name, "--print-format", "%n"] + repo,
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        problems = []
+        if found.returncode:
+            # чего именно не хватает, pacman пишет строками «::» в обычный вывод
+            problems = found.stderr.strip().splitlines()
+            problems += [line for line in found.stdout.splitlines() if line.startswith("::")]
         for name in aur:
             url = "https://aur.archlinux.org/rpc/v5/info?arg[]=" + urllib.parse.quote(name)
             try:
