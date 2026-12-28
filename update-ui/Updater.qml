@@ -315,7 +315,8 @@ Item {
                 font.pixelSize: 13
             }
         }
-        Item { Layout.fillHeight: true; visible: page.level === "" }
+        // держит колонку во всю ширину, когда списка изменений нет
+        Item { Layout.fillWidth: true; Layout.fillHeight: true; visible: page.level === "" }
     }
 
     // ---------- снимки ----------
