@@ -25,7 +25,6 @@ ShellRoot {
     // Новая настройка = одна строка здесь.
     readonly property var pages: [
         { title: "Внешний вид", fields: [
-            { path: "desktop.dark", label: "Тема программ (после повторного входа)", type: "theme" },
             { path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
             { path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },
             { path: "desktop.background", label: "Цвет фона", type: "color" },
@@ -195,11 +194,20 @@ ShellRoot {
                 Layout.margins: 20
                 spacing: 14
 
-                Text {
-                    text: app.pages[app.page].title
-                    color: Style.text
-                    font.pixelSize: 24
-                    font.weight: Font.DemiBold
+                RowLayout {
+                    spacing: 16
+                    Text {
+                        text: app.pages[app.page].title
+                        color: Style.text
+                        font.pixelSize: 24
+                        font.weight: Font.DemiBold
+                    }
+                    // тема программ, действует после повторного входа
+                    ArTheme {
+                        visible: app.loaded && app.page === 0
+                        dark: app.loaded ? app.read("desktop.dark") : true
+                        onEdited: next => app.write("desktop.dark", next)
+                    }
                 }
 
                 ScrollView {
@@ -247,7 +255,7 @@ ShellRoot {
                                         Layout.fillWidth: row.tall
                                         Layout.preferredWidth: row.tall ? -1 : (field.type ? implicitWidth : 280)
                                         Layout.alignment: Qt.AlignRight
-                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField, theme: themeField })[field.type] || textField
+                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField })[field.type] || textField
                                     }
                                 }
                             }
@@ -364,31 +372,6 @@ ShellRoot {
         }
     }
     Component {
-        id: themeField
-        Rectangle {
-            id: pill
-            property bool dark: app.read(field.path)
-            implicitWidth: row.implicitWidth + 8
-            implicitHeight: 44
-            radius: 22
-            color: Style.card
-            Row {
-                id: row
-                anchors.centerIn: parent
-                Repeater {
-                    model: ["Ночь", "Свет"]
-                    ArButton {
-                        required property string modelData
-                        required property int index
-                        text: modelData
-                        primary: pill.dark === (index === 0)
-                        onClicked: { pill.dark = index === 0; app.write(field.path, pill.dark) }
-                    }
-                }
-            }
-        }
-    }
-    Component {
         id: textField
         ArField {
             text: app.read(field.path)
@@ -491,41 +474,12 @@ ShellRoot {
                 return list
             }
 
-            GridLayout {
-                columns: 3
-                columnSpacing: 10
-                rowSpacing: 10
-                Repeater {
-                    model: own.count >= 0 ? picker.all() : []
-                    Rectangle {
-                        id: thumb
-                        required property string modelData
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 180
-                        Layout.preferredHeight: 110
-                        color: "transparent"
-                        radius: Style.radius
-                        border.width: 2
-                        border.color: picker.current === modelData ? Style.accent : "transparent"
-                        ClippingRectangle {
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            radius: Style.radius - 4
-                            color: "transparent"
-                            Image {
-                                anchors.fill: parent
-                                source: "file://" + (thumb.modelData.startsWith("/") ? "" : app.root + "/wallpapers/") + thumb.modelData
-                                sourceSize.width: 400
-                                fillMode: Image.PreserveAspectCrop
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: picker.choose(thumb.modelData)
-                        }
-                    }
-                }
+            ArWallpapers {
+                Layout.fillWidth: true
+                model: own.count >= 0 ? picker.all() : []
+                current: picker.current
+                builtin: app.root + "/wallpapers/"
+                onChosen: name => picker.choose(name)
             }
             ArField {
                 Layout.fillWidth: true
