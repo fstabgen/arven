@@ -69,6 +69,11 @@ next="$(cat "$repo/VERSION" 2>/dev/null || echo 01.1)"
 ((ahead > 0)) && next="$next.$ahead"
 kind="$(level "$have" "$next")"
 
+# строки для окна обновлений: где мы и докуда может ползти полоса
+step() {
+    if [[ $mode == --gui ]]; then echo "progress=$1 $2"; fi
+}
+
 # пункты CHANGELOG.md для версий новее установленной
 news() {
     local line version="" found=1
@@ -98,6 +103,8 @@ if [[ $mode == --status ]]; then
     if [[ $old != "$new" ]]; then
         echo "level=$kind"
         log "change="
+        mapfile -t packages < "$repo/packages.txt"
+        pacman -T "${packages[@]}" >/dev/null 2>&1 || echo "password=1"
     fi
     exit 0
 fi
@@ -118,11 +125,22 @@ elif [[ $mode == --check ]]; then
     exit 0
 fi
 
+# нужна ли перезагрузка: сменилось то, что уже запущено, или доставлены пакеты
+reboot=0
+if [[ -z $old ]] || ! git -C "$repo" cat-file -e "$old^{commit}" 2>/dev/null; then
+    reboot=1
+elif ! git -C "$repo" diff --quiet "$old" "$new" -- shell bin/arven-session bin/arven-apply bin/arven-pixdecor defaults; then
+    reboot=1
+fi
+
 # ставим только то, чего ещё нет
+step 8 15
 mapfile -t packages < "$repo/packages.txt"
 mapfile -t missing < <(pacman -T "${packages[@]}")
 if ((${#missing[@]})); then
     echo "Не хватает: ${missing[*]}"
+    reboot=1
+    step 15 55
     if [[ $mode == --gui ]]; then
         # код 3: окну нужен пароль, чтобы доставить пакеты
         IFS= read -r password || exit 3
@@ -134,11 +152,14 @@ if ((${#missing[@]})); then
     fi
 fi
 
+step 60 68
 # сама программа живёт вне кэша, чтобы чистка кэша ничего не сломала
 mkdir -p "$(dirname "$dir")"
 rm -rf "$dir.new" "$dir.old"
 cp -r "$repo" "$dir.new"
 rm -rf "$dir.new/.git"
+# тестовые кнопки анимаций в stable не нужны, даже если файл забыли удалить
+if [[ $branch == stable ]]; then rm -f "$dir.new/update-ui/Debug.qml"; fi
 echo "$new" >"$dir.new/.version"
 echo "$next" >"$dir.new/VERSION"
 [[ -e $dir ]] && mv "$dir" "$dir.old"
@@ -146,8 +167,12 @@ mv "$dir.new" "$dir"
 rm -rf "$dir.old"
 
 # скругление окон; неудача не мешает обновлению
+step 70 92
 "$dir/bin/arven-pixdecor" || true
 
+step 93 98
 "$dir/bin/arven-apply"
+step 100 100
+if [[ $mode == --gui ]] && ((reboot)); then echo "reboot=1"; fi
 echo "Arven обновлён: $dir"
 echo "Запуск из TTY: $dir/bin/arven-session"

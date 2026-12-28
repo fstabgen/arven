@@ -5,6 +5,9 @@ import "ui/Style.js" as Style
 
 // Окно «Arven Update».
 ShellRoot {
+    // обновление подменяет файлы окна: перезагружаться на ходу нельзя, оборвётся анимация и само обновление
+    Component.onCompleted: Quickshell.watchFiles = false
+
     FloatingWindow {
         title: "Arven Update"
         implicitWidth: 720
@@ -14,7 +17,6 @@ ShellRoot {
 
         Updater {
             anchors.fill: parent
-            anchors.margins: 20
             root: Quickshell.env("ARVEN_DIR") || (Quickshell.shellDir + "/..")
         }
     }
