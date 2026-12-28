@@ -8,6 +8,9 @@ import argparse, math, os, re, select, shutil, subprocess, sys, termios
 import textwrap, threading, time, tty, urllib.request
 
 REPO = "https://github.com/fstabgen/arven"
+# код отсюда выполняется от root, поэтому берём только проверенную ветку.
+# для проверки новых правок: ARVEN_BRANCH=main python3 /usr/local/bin/get.py
+BRANCH = os.environ.get("ARVEN_BRANCH") or "stable"
 CACHE = os.environ.get("ARVEN_CACHE", "/tmp/arven")
 DEST = os.path.join(CACHE, "repo")
 INSTALLER = "arven-install.py"
@@ -433,7 +436,7 @@ def clone(state):
         try:
             with open(LOG, "a") as log:
                 state["proc"] = p = subprocess.Popen(
-                    ["git", "clone", "--depth", "1", REPO, DEST], env=env,
+                    ["git", "clone", "--depth", "1", "--branch", BRANCH, REPO, DEST], env=env,
                     stdin=subprocess.DEVNULL, stdout=log, stderr=log)
                 code = p.wait(timeout=180)
         except (OSError, subprocess.TimeoutExpired) as e:

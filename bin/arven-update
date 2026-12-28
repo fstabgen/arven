@@ -24,7 +24,8 @@ if [[ $mode == --wait ]]; then
     trap 'echo; read -rp "Enter — закрыть окно " _' EXIT
 fi
 
-branch="main"
+# обычным пользователям только проверенная ветка; для проверки новых правок: ARVEN_BRANCH=main arven-update
+branch="${ARVEN_BRANCH:-stable}"
 repo="${XDG_CACHE_HOME:-$HOME/.cache}/arven/repo"
 dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
 
