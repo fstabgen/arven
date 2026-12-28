@@ -32,7 +32,7 @@ class TryDesktop(unittest.TestCase):
                            'echo "error: deps" >&2; exit 1;; esac\n')
             os.chmod(fake, 0o755)
             code = ("import importlib.util as u, urllib.request as r, io, sys; r.urlopen=lambda *a, **k: "
-                    "io.StringIO('{\\"resultcount\\": 1}'); s=u.spec_from_file_location('t', sys.argv[1]); "
+                    "io.StringIO('{\"resultcount\": 1}'); s=u.spec_from_file_location('t', sys.argv[1]); "
                     "m=u.module_from_spec(s); s.loader.exec_module(m); sys.exit(m.check())")
             done = subprocess.run([sys.executable, "-c", code, TOOL], capture_output=True, text=True,
                                   env=dict(os.environ, PATH=folder + ":" + os.environ["PATH"]))
