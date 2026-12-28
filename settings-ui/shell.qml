@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -24,7 +25,7 @@ ShellRoot {
     // Новая настройка = одна строка здесь.
     readonly property var pages: [
         { title: "Внешний вид", fields: [
-            { path: "desktop.dark", label: "Тёмная тема программ (GTK и Qt), после повторного входа", type: "bool" },
+            { path: "desktop.dark", label: "Тема программ (после повторного входа)", type: "theme" },
             { path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
             { path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },
             { path: "desktop.background", label: "Цвет фона", type: "color" },
@@ -36,22 +37,20 @@ ShellRoot {
             { path: "windows.active_color", label: "Цвет активного окна", type: "color" },
             { path: "windows.inactive_color", label: "Цвет неактивного окна", type: "color" },
             { path: "windows.font", label: "Шрифт заголовка" },
-            { path: "windows.buttons", label: "Кнопки окна" }
+            { path: "windows.buttons", label: "Кнопки окна", type: "buttons" }
         ] },
         { title: "Панель", fields: [
-            { path: "panel.mode", label: "Вид: сплошная, по центру, островами", type: "choice", options: ["solid", "center", "islands"] },
+            { path: "panel.mode", label: "Вид", type: "choice", options: ["solid", "center", "islands"] },
             { path: "panel.position", label: "Положение", type: "choice", options: ["bottom", "top"] },
             { path: "panel.height", label: "Высота", type: "int", from: 32, to: 64, step: 2 },
-            { path: "panel.left", label: "Виджеты слева" },
-            { path: "panel.center", label: "Виджеты по центру" },
-            { path: "panel.right", label: "Виджеты справа (launcher dock windows workspaces clock tray volume battery settings power)" }
+            { path: "panel", label: "Виджеты", type: "panel" }
         ] },
         { title: "Пуск", fields: [
             { path: "launcher.city", label: "Город для погоды" },
             { path: "launcher.media", label: "Плитка «что играет» с cava", type: "bool" },
             { path: "launcher.hidden", label: "Скрытые программы, по имени .desktop-файла на строку", type: "lines" },
             { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" },
-            { path: "launcher.tiles", label: "Виджеты (порядок меняется перетаскиванием прямо в «Пуске»)", type: "widgets" }
+            { path: "launcher.tiles", label: "Плитки", type: "tiles" }
         ] },
         { title: "Поведение", fields: [
             { path: "desktop.hide_empty", label: "Не показывать пустые столы в индикаторе", type: "bool" },
@@ -60,8 +59,8 @@ ShellRoot {
             { path: "animations.enabled", label: "Анимации", type: "bool" },
             { path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 },
             { path: "desktop.workspaces", label: "Рабочие столы", type: "int", from: 1, to: 9 },
-            { path: "keyboard.layouts", label: "Раскладки" },
-            { path: "keyboard.switch", label: "Смена раскладки (xkb)" },
+            { path: "keyboard.layouts", label: "Раскладки", type: "layouts" },
+            { path: "keyboard.switch", label: "Переключение раскладок", type: "switch" },
             { path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
             { path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" }
         ] },
@@ -82,17 +81,17 @@ ShellRoot {
             { path: "autostart", label: "Автозапуск, по строке на команду", type: "lines" }
         ] },
         { title: "Клавиши", fields: [
-            { path: "keys.terminal", label: "Терминал" },
-            { path: "keys.launcher", label: "Лаунчер" },
-            { path: "keys.browser", label: "Браузер" },
-            { path: "keys.lock", label: "Блокировка" },
-            { path: "keys.settings", label: "Настройки" },
-            { path: "keys.screenshot", label: "Скриншот области" },
-            { path: "keys.screenshot_full", label: "Скриншот экрана" },
-            { path: "keys.server", label: "Серверный режим" },
-            { path: "keys.close", label: "Закрыть окно" },
-            { path: "keys.fullscreen", label: "Во весь экран" },
-            { path: "keys.minimize", label: "Свернуть (none = выкл.)" }
+            { path: "keys.terminal", label: "Терминал", type: "key" },
+            { path: "keys.launcher", label: "Лаунчер", type: "key" },
+            { path: "keys.browser", label: "Браузер", type: "key" },
+            { path: "keys.lock", label: "Блокировка", type: "key" },
+            { path: "keys.settings", label: "Настройки", type: "key" },
+            { path: "keys.screenshot", label: "Скриншот области", type: "key" },
+            { path: "keys.screenshot_full", label: "Скриншот экрана", type: "key" },
+            { path: "keys.server", label: "Серверный режим", type: "key" },
+            { path: "keys.close", label: "Закрыть окно", type: "key" },
+            { path: "keys.fullscreen", label: "Во весь экран", type: "key" },
+            { path: "keys.minimize", label: "Свернуть", type: "key" }
         ] }
     ]
 
@@ -167,8 +166,8 @@ ShellRoot {
                     anchors.margins: 14
                     spacing: 4
                     Text {
-                        text: "ARVEN"
-                        color: Style.accent
+                        text: "arven"
+                        color: Style.text
                         font.pixelSize: 18
                         font.letterSpacing: 6
                         Layout.margins: 10
@@ -219,11 +218,12 @@ ShellRoot {
                             Rectangle {
                                 id: row
                                 required property var modelData
-                                readonly property bool tall: ["wallpaper", "lines", "widgets"].indexOf(modelData.type) >= 0
+                                readonly property bool tall: ["wallpaper", "lines", "tiles", "panel", "buttons", "layouts"].indexOf(modelData.type) >= 0
                                 Layout.fillWidth: true
                                 implicitHeight: content.implicitHeight + 20
                                 radius: Style.radius
-                                color: Style.card
+                                color: "transparent"
+                                Rectangle { width: parent.width; height: 1; color: Style.line }
 
                                 GridLayout {
                                     id: content
@@ -247,7 +247,7 @@ ShellRoot {
                                         Layout.fillWidth: row.tall
                                         Layout.preferredWidth: row.tall ? -1 : (field.type ? implicitWidth : 280)
                                         Layout.alignment: Qt.AlignRight
-                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, widgets: widgetsField })[field.type] || textField
+                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField, theme: themeField })[field.type] || textField
                                     }
                                 }
                             }
@@ -286,28 +286,103 @@ ShellRoot {
     }
 
     Component {
-        id: widgetsField
-        GridLayout {
-            id: widgets
-            columns: 2
-            columnSpacing: 24
-            readonly property var names: ({ clock: "Часы", weather: "Погода", system: "RAM, CPU, температура",
-                calendar: "Календарь", matrix: "Матрица 0 и 1", server: "Серверный режим", wifi: "Wi-Fi",
-                bluetooth: "Bluetooth", disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка",
-                awake: "Не засыпать (кофе)" })
-            Repeater {
-                model: Object.keys(widgets.names)
-                RowLayout {
-                    id: item
-                    required property string modelData
-                    Layout.fillWidth: true
-                    Text { text: widgets.names[item.modelData]; color: Style.text; font.pixelSize: 13; Layout.fillWidth: true }
-                    ArSwitch {
-                        checked: app.read(field.path).some(tile => tile.type === item.modelData)
-                        onToggled: {
-                            const rest = app.read(field.path).filter(tile => tile.type !== item.modelData)
-                            app.write(field.path, checked ? rest.concat([{ type: item.modelData }]) : rest)
-                        }
+        id: tilesField
+        ArChips {
+            // у каждой плитки свой ключ: тип и то, что она открывает
+            function key(tile) { return tile.type + ":" + (tile.path || tile.id || "") }
+            property var store: ({})
+            titles: ["В «Пуске»"]
+            Component.onCompleted: {
+                const titles = { clock: "Часы", weather: "Погода", system: "Система", calendar: "Календарь",
+                    matrix: "Матрица", server: "Серверный режим", wifi: "Wi-Fi", bluetooth: "Bluetooth",
+                    disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка", awake: "Кофе" }
+                const all = {}, shown = []
+                for (const type in titles) { all[type + ":"] = titles[type]; store[type + ":"] = { type: type } }
+                for (const tile of app.read(field.path)) {
+                    const id = key(tile)
+                    all[id] = titles[tile.type] || tile.path || tile.id || tile.type
+                    store[id] = tile
+                    shown.push(id)
+                }
+                lists = [shown]
+                names = all
+                layout()
+            }
+            onEdited: next => app.write(field.path, next[0].map(id => store[id]))
+        }
+    }
+    Component {
+        id: panelField
+        ArChips {
+            readonly property var sides: ["left", "center", "right"]
+            titles: ["Слева", "По центру", "Справа"]
+            names: ({ launcher: "Пуск", dock: "Док", windows: "Окна", workspaces: "Столы", clock: "Часы",
+                tray: "Трей", volume: "Громкость", battery: "Батарея", settings: "Настройки", power: "Питание" })
+            lists: sides.map(side => app.read("panel." + side).split(" ").filter(id => id))
+            onEdited: next => sides.forEach((side, i) => app.write("panel." + side, next[i].join(" ")))
+        }
+    }
+    Component {
+        id: buttonsField
+        ArChips {
+            titles: ["В заголовке окна"]
+            names: ({ minimize: "Свернуть", maximize: "Развернуть", close: "Закрыть" })
+            lists: [app.read(field.path).split(" ").filter(id => id)]
+            onEdited: next => app.write(field.path, next[0].join(" "))
+        }
+    }
+    Component {
+        id: layoutsField
+        ArLayouts {
+            value: app.read(field.path)
+            onEdited: next => app.write(field.path, next)
+        }
+    }
+    Component {
+        id: switchField
+        ArSelect {
+            readonly property var codes: ["grp:alt_shift_toggle", "grp:win_space_toggle", "grp:caps_toggle", "grp:ctrl_shift_toggle"]
+            model: ["Alt + Shift", "Super + Пробел", "Caps Lock", "Ctrl + Shift"]
+            currentIndex: codes.indexOf(app.read(field.path))
+            onActivated: index => app.write(field.path, codes[index])
+        }
+    }
+    Component {
+        id: keyField
+        Row {
+            spacing: 4
+            ArKey {
+                id: capture
+                value: app.read(field.path)
+                onEdited: next => app.write(field.path, next)
+            }
+            ArButton {
+                text: "×"
+                visible: field.path === "keys.minimize"
+                onClicked: { capture.value = "none"; app.write(field.path, "none") }
+            }
+        }
+    }
+    Component {
+        id: themeField
+        Rectangle {
+            id: pill
+            property bool dark: app.read(field.path)
+            implicitWidth: row.implicitWidth + 8
+            implicitHeight: 44
+            radius: 22
+            color: Style.card
+            Row {
+                id: row
+                anchors.centerIn: parent
+                Repeater {
+                    model: ["Ночь", "Свет"]
+                    ArButton {
+                        required property string modelData
+                        required property int index
+                        text: modelData
+                        primary: pill.dark === (index === 0)
+                        onClicked: { pill.dark = index === 0; app.write(field.path, pill.dark) }
                     }
                 }
             }
@@ -370,7 +445,8 @@ ShellRoot {
                 model: field.options
                 ArButton {
                     required property string modelData
-                    text: modelData
+                    text: ({ solid: "сплошная", center: "по центру", islands: "островами", bottom: "снизу", top: "сверху",
+                        flat: "без ускорения", adaptive: "с ускорением" })[modelData] || modelData
                     primary: choice.current === modelData
                     onClicked: {
                         choice.current = modelData
@@ -400,15 +476,33 @@ ShellRoot {
                 app.write(field.path, name)
             }
 
-            RowLayout {
-                spacing: 10
+            readonly property string home: Quickshell.env("HOME")
+            property string folder: app.read("desktop.wallpaper_dir") || "~/Pictures/Wallpapers"
+            FolderListModel {
+                id: own
+                folder: "file://" + picker.folder.replace(/^~/, picker.home)
+                nameFilters: ["*.png", "*.jpg", "*.jpeg"]
+                showDirs: false
+            }
+            function all() {
+                const list = ["dusk.png", "hills.png", "paper.png"]
+                for (let i = 0; i < own.count; i++)
+                    list.push(own.get(i, "filePath"))
+                return list
+            }
+
+            GridLayout {
+                columns: 3
+                columnSpacing: 10
+                rowSpacing: 10
                 Repeater {
-                    model: ["dusk.png", "hills.png", "paper.png"]
+                    model: own.count >= 0 ? picker.all() : []
                     Rectangle {
                         id: thumb
                         required property string modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: width * 9 / 16
+                        Layout.preferredWidth: 180
+                        Layout.preferredHeight: 110
                         color: "transparent"
                         radius: Style.radius
                         border.width: 2
@@ -420,7 +514,7 @@ ShellRoot {
                             color: "transparent"
                             Image {
                                 anchors.fill: parent
-                                source: "file://" + app.root + "/wallpapers/" + thumb.modelData
+                                source: "file://" + (thumb.modelData.startsWith("/") ? "" : app.root + "/wallpapers/") + thumb.modelData
                                 sourceSize.width: 400
                                 fillMode: Image.PreserveAspectCrop
                             }
@@ -435,9 +529,12 @@ ShellRoot {
             }
             ArField {
                 Layout.fillWidth: true
-                placeholderText: "Свои обои: полный путь к картинке"
-                text: picker.current.startsWith("/") || picker.current.startsWith("~") ? picker.current : ""
-                onTextEdited: picker.choose(text)
+                placeholderText: "Папка со своими обоями"
+                text: picker.folder
+                onEditingFinished: {
+                    picker.folder = text
+                    app.write("desktop.wallpaper_dir", text)
+                }
             }
         }
     }
