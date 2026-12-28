@@ -375,13 +375,19 @@ class Install:
         if self.item.login != "greetd":
             return
         options = "--time --remember"
+        program = "tuigreet"
         if self.p.desktop == "Arven Desktop":
             command = self.home + "/.local/share/arven/bin/arven-session"
+            # подписи на одном языке: без этого часть на русском, часть на английском и транслитом
+            program = "env LC_ALL=en_US.UTF-8 tuigreet"
+            options += (" --asterisks --greeting 'a r v e n' --greet-align center --window-padding 1"
+                        " --theme 'text=white;time=darkgray;border=darkgray;title=yellow;greet=yellow;"
+                        "prompt=white;input=yellow;action=darkgray;button=yellow'")
         else:
             command = {"Hyprland": "start-hyprland", "Niri": "niri-session", "Mango": "mango"}[self.p.wm or self.p.desktop]
             options += " --remember-session --sessions /usr/share/wayland-sessions"
         self.write("/etc/greetd/config.toml", '[terminal]\nvt = 1\n\n[default_session]\n'
-                   'command = "tuigreet %s --cmd %s"\nuser = "greeter"\n' % (options, command))
+                   'command = "%s %s --cmd %s"\nuser = "greeter"\n' % (program, options, command))
 
     def aur_helper(self):
         package = next(pkg for name, pkg, _ in sw.AUR_HELPERS if name == self.p.aur)
