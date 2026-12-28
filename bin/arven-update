@@ -7,25 +7,39 @@
 #   arven-update --gui      обновить без вопросов; пароль sudo читается со входа
 #   arven-update --force    переустановить ту же версию
 #   arven-update --wait     не закрывать окно в конце (запуск из «Пуска»)
+#   arven-update --channel [stable|main]   показать или сменить ветку
+#
+# версии: 01.2 — стабильное обновление (вторая цифра), 01.2.3 — третья правка в main после него.
 set -euo pipefail
 
 mode="${1:-}"
 
-# уровень по версии 01.1 или 01.1.2: сменилась первая цифра, вторая или что-то мельче
+channel_file="${XDG_CONFIG_HOME:-$HOME/.config}/arven/channel"
+if [[ $mode == --channel ]]; then
+    case "${2:-}" in
+        stable|main) mkdir -p "$(dirname "$channel_file")"; echo "$2" >"$channel_file" ;;
+        "") cat "$channel_file" 2>/dev/null || echo stable ;;
+        *) echo "Ветка бывает только stable или main." >&2; exit 2 ;;
+    esac
+    exit 0
+fi
+
+# уровень по версии 01.2 или 01.2.3
 level() {
     local -a a b
     IFS=. read -ra a <<<"$1"
     IFS=. read -ra b <<<"$2"
     if ((10#${a[0]:-0} != 10#${b[0]:-0})); then echo "глобальное"
-    elif ((10#${a[1]:-0} != 10#${b[1]:-0})); then echo "крупное"
-    else echo "мелкое"; fi
+    elif ((10#${a[1]:-0} != 10#${b[1]:-0})) || [[ $branch == stable ]]; then echo "стабильное"
+    else echo "тестовое"; fi
 }
 if [[ $mode == --wait ]]; then
     trap 'echo; read -rp "Enter — закрыть окно " _' EXIT
 fi
 
-# обычным пользователям только проверенная ветка; для проверки новых правок: ARVEN_BRANCH=main arven-update
-branch="${ARVEN_BRANCH:-stable}"
+# по умолчанию только проверенная ветка; main выбирают в окне обновлений или через --channel
+branch="${ARVEN_BRANCH:-$(cat "$channel_file" 2>/dev/null || true)}"
+branch="${branch:-stable}"
 repo="${XDG_CACHE_HOME:-$HOME/.cache}/arven/repo"
 dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
 
@@ -43,17 +57,42 @@ else
 fi
 
 new="$(git -C "$repo" rev-parse HEAD)"
+# сколько правок в ветке поверх stable: это третья цифра версии
+ahead=0
+if [[ $branch != stable ]] && git -C "$repo" fetch -q origin "+refs/heads/stable:refs/remotes/origin/stable"; then
+    ahead="$(git -C "$repo" rev-list --count origin/stable..HEAD)"
+fi
 old="$(cat "$dir/.version" 2>/dev/null || true)"
 # до появления файла VERSION была версия 01.1
 have="$(cat "$dir/VERSION" 2>/dev/null || echo 01.1)"
 next="$(cat "$repo/VERSION" 2>/dev/null || echo 01.1)"
+((ahead > 0)) && next="$next.$ahead"
 kind="$(level "$have" "$next")"
+
+# пункты CHANGELOG.md для версий новее установленной
+news() {
+    local line version="" found=1
+    [[ -f $repo/CHANGELOG.md ]] || return 1
+    while IFS= read -r line; do
+        if [[ $line == "## "* ]]; then
+            version="${line#\#\# }"
+        elif [[ $line == "- "* && -n $version && $version != "$have" ]] &&
+             [[ $(printf '%s\n' "$have" "$version" | sort -V | tail -n1) == "$version" ]]; then
+            printf '%s%s\n' "$1" "${line#- }"
+            found=0
+        fi
+    done <"$repo/CHANGELOG.md"
+    return $found
+}
 log() {
+    # на stable — список из CHANGELOG.md, на main — названия коммитов
+    [[ $branch == stable ]] && news "$1" && return 0
     if [[ -n $old ]] && git -C "$repo" cat-file -e "$old^{commit}" 2>/dev/null; then
         git -C "$repo" log --format="$1%s" "$old..$new"
     fi
 }
 if [[ $mode == --status ]]; then
+    echo "channel=$branch"
     echo "current=$have"
     echo "new=$next"
     if [[ $old != "$new" ]]; then
@@ -101,6 +140,7 @@ rm -rf "$dir.new" "$dir.old"
 cp -r "$repo" "$dir.new"
 rm -rf "$dir.new/.git"
 echo "$new" >"$dir.new/.version"
+echo "$next" >"$dir.new/VERSION"
 [[ -e $dir ]] && mv "$dir" "$dir.old"
 mv "$dir.new" "$dir"
 rm -rf "$dir.old"

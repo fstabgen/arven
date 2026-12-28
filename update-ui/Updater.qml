@@ -22,6 +22,7 @@ ColumnLayout {
     property string next: ""
     property string level: ""
     property var changes: []
+    property string channel: ""
 
     property bool rollbackOn: false
     property var snapshots: []
@@ -38,15 +39,17 @@ ColumnLayout {
     }
 
     function parse(text) {
-        const found = { current: "", next: "", level: "", changes: [] }
+        const found = { channel: "", current: "", next: "", level: "", changes: [] }
         for (const line of text.split("\n")) {
             const at = line.indexOf("=")
             const key = line.slice(0, at), value = line.slice(at + 1)
-            if (key === "current") found.current = value
+            if (key === "channel") found.channel = value
+            else if (key === "current") found.current = value
             else if (key === "new") found.next = value
             else if (key === "level") found.level = value
             else if (key === "change") found.changes.push(value)
         }
+        channel = found.channel
         current = found.current
         next = found.next
         level = found.level
@@ -77,6 +80,13 @@ ColumnLayout {
             if (code === 0) rebootNeeded = true
             refresh()
         })
+    }
+
+    function setChannel(name) {
+        if (name === channel || busy) return
+        status = ""
+        switcher.command = [root + "/bin/arven-update", "--channel", name]
+        switcher.running = true
     }
 
     // только копия из /usr/local/bin: её не может подменить обычный пользователь
@@ -119,6 +129,7 @@ ColumnLayout {
         onExited: exitCode => done(exitCode)
     }
     Process { id: reboot; command: ["systemctl", "reboot"] }
+    Process { id: switcher; onExited: page.refresh() }
 
     Component.onCompleted: refresh()
 
@@ -155,6 +166,18 @@ ColumnLayout {
             text: page.level && page.next !== page.current ? "Arven " + page.current + " → " + page.next : "Arven " + page.current
             color: Style.muted
             font.pixelSize: 13
+        }
+        RowLayout {
+            spacing: 4
+            ArButton { text: "stable"; active: page.channel === "stable"; enabled: !page.busy; onClicked: page.setChannel("stable") }
+            ArButton { text: "main"; active: page.channel === "main"; enabled: !page.busy; onClicked: page.setChannel("main") }
+            Text {
+                Layout.fillWidth: true
+                text: page.channel === "main" ? "непроверенные правки, что-то может сломаться" : "только проверенное"
+                color: Style.muted
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+            }
         }
         ListView {
             Layout.fillWidth: true

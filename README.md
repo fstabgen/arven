@@ -136,7 +136,9 @@ Reboot Into Firmware Interface | перезагрузка в интерфейс 
 ## для разработки
 посмотреть установщик без ISO: `python3 arven-install.py --demo` (с `--bios` — как на компьютере без UEFI). тесты: `python3 -m unittest discover tests`.
 
-установщик и обновление берут код из ветки `stable`, новые правки сначала попадают в `main`. проверить их: `ARVEN_BRANCH=main arven-update` (на флешке `ARVEN_BRANCH=main python3 /usr/local/bin/get.py`). после проверки перенести в `stable`: `git push origin main:stable`.
+установщик и обновление берут код из ветки `stable`, новые правки сначала попадают в `main`. проверить их: `ARVEN_BRANCH=main arven-update` (на флешке `ARVEN_BRANCH=main python3 /usr/local/bin/get.py`). в установленной системе ветка переключается в «Arven Update».
+
+версии: `01.2` — стабильное обновление, `01.2.3` — третья правка в `main` после него (считается сама). выпуск: добавить пункты в [CHANGELOG.md](CHANGELOG.md), поднять `VERSION`, затем `git push origin main:stable`.
 
 про сам рабочий стол, клавиши и обновление: [см. здесь](docs/desktop.md).
 
