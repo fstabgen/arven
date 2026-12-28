@@ -10,6 +10,7 @@
 import json
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -67,6 +68,7 @@ class App(get.UI):
         self.timezone = None
         self.desktop, self.wm = "Arven Desktop", None
         self.kind, self.pick = 0, 0
+        self.switch = None              # скачанный установщик из main, на который надо перейти
 
     # ─────────────────────────── общее ───────────────────────────
     def screen(self, page, hint, width=100, height=30):
@@ -848,7 +850,31 @@ class App(get.UI):
         self.chosen, self.touched = saved["software"], True
         return True
 
+    def choose_version(self):
+        """стабильную версию можно сменить на main. True — скачана main, нужен перезапуск."""
+        if inst.branch(HERE) != "stable":
+            return False
+        error = ""
+        while True:
+            self.title = "версия Arven"
+            if self.menu("version", "какую версию ставить?",
+                         ["stable — проверенная (советуем)", "main — свежие непроверенные правки"], error) == 0:
+                return False
+            self.title = "внимание: ветка main"
+            if self.menu("warning", "в main попадают непроверенные правки: система может не запуститься или "
+                         "сломаться. код из этой ветки выполняется от root. ставьте, только если тестируете "
+                         "Arven и на диске нет ничего ценного.",
+                         ["нет, остаться на stable", "да, ставить из main"]) == 0:
+                return False
+            target = os.path.join(get.CACHE, "repo-main")
+            if self.wait("download", "скачиваю main", download, "main", target):
+                self.switch = target
+                return True
+            error = "не удалось скачать main. проверьте интернет."
+
     def run(self):
+        if self.choose_version():
+            return
         restored = self.restore()
         screens = (self.users_screen, self.timezone_screen, self.disks_screen, self.desktop_screen,
                    self.software_screen, self.aur_screen, self.review_screen,
@@ -863,6 +889,12 @@ class App(get.UI):
                 step, restored = review, False      # остальное уже известно
                 continue
             step = max(0, step + (1 if result == "next" else -1))
+
+
+def download(name, target):
+    shutil.rmtree(target, ignore_errors=True)
+    code, _ = get.run("git", "clone", "--depth", "1", "--branch", name, get.REPO, target, timeout=180)
+    return code == 0
 
 
 def console_messages(level=None, path="/proc/sys/kernel/printk"):
@@ -909,6 +941,9 @@ def main():
         app.close()
         if printk:
             console_messages(printk)
+    if app.switch:                  # тот же запуск, но уже установщиком из main
+        script = os.path.join(app.switch, "arven-install.py")
+        os.execv(sys.executable, [sys.executable, script] + sys.argv[1:])
     if not app.written:
         print("диски не изменены.")
     elif app.result:
