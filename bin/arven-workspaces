@@ -33,14 +33,14 @@ def receive(stream):
     return json.loads(stream.read(struct.unpack("=I", header)[0]))
 
 
-def views(output):
+def views(output, gone=None):
     """Окна экрана по столам. Отдельное соединение, чтобы не смешать ответ с событиями."""
     stream = connect()
     send(stream, "window-rules/list-views")
     area, current = output["geometry"], output["workspace"]["x"]
     found = []
     for view in receive(stream):
-        if view.get("output-id") != output["id"] or view.get("role") != "toplevel" \
+        if view.get("id") == gone and gone is not None or view.get("output-id") != output["id"] or view.get("role") != "toplevel" \
                 or not view.get("mapped") or view.get("minimized"):
             continue
         g = view["geometry"]
@@ -53,22 +53,39 @@ def views(output):
     return found
 
 
-def report(output, switching=False):
+def report(output, switching=False, gone=None):
     space = output["workspace"]
-    print(json.dumps({"id": output["id"], "name": output["name"], "windows": views(output),
+    print(json.dumps({"id": output["id"], "name": output["name"], "windows": views(output, gone),
                       "current": space["x"], "count": space["grid_width"], "switching": switching}), flush=True)
+
+
+# после этих событий список окон на столах другой
+WINDOWS = ("view-mapped", "view-unmapped", "view-minimized", "view-set-output", "view-workspace-changed")
+
+
+def outputs():
+    stream = connect()
+    send(stream, "window-rules/list-outputs")
+    found = receive(stream)
+    stream.close()
+    return found
 
 
 def watch():
     stream = connect()
-    send(stream, "window-rules/list-outputs")
-    for output in receive(stream):
+    for output in outputs():
         report(output)
     send(stream, "window-rules/events/watch",
-         {"events": ["wset-workspace-changed", "output-added", "plugin-activation-state-changed"]})
+         {"events": ["wset-workspace-changed", "output-added", "plugin-activation-state-changed", *WINDOWS]})
     active = {}  # экран -> какие плагины сейчас переключают столы
     while True:
         message = receive(stream)
+        if message.get("event") in WINDOWS:
+            view = message.get("view") or {}
+            gone = view.get("id") if message["event"] == "view-unmapped" else None
+            for output in outputs():
+                report(output, bool(active.get(output["id"])), gone)
+            continue
         output = message.get("output-data") or message.get("output")
         if not isinstance(output, dict):
             continue

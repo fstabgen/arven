@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.SystemTray
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "ui"
@@ -92,6 +93,7 @@ Scope {
         { name: "panel solid", hint: "сплошная панель", run: () => shell.save(s => s.panel.mode = "solid") },
         { name: "panel center", hint: "логотип и док по центру", run: () => shell.save(s => s.panel.mode = "center") },
         { name: "panel islands", hint: "панель островами", run: () => shell.save(s => s.panel.mode = "islands") },
+        { name: "panel gnome", hint: "прячущийся док, как в GNOME", run: () => shell.save(s => s.panel.mode = "gnome") },
         { name: "update", hint: "обновить Arven (без обновления системы)", run: () => inTerminal(["sh", "-c", '"$0"; echo; read -r -p "Enter — закрыть " _', shell.root + "/bin/arven-update"]) },
         { name: "dnd", hint: hub.quiet ? "уведомления скрыты, включить" : "не беспокоить", run: () => hub.quietRequested() },
         { name: "lock", hint: "заблокировать", run: () => hub.session("lock") },
@@ -182,8 +184,12 @@ Scope {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
             readonly property var panelOptions: hub.shell.settings.panel
-            readonly property bool fromTop: panelOptions.position === "top"
-            readonly property string side: panelOptions.mode === "center" || panelOptions.center.split(" ").includes("launcher") ? "center"
+            readonly property bool gnome: panelOptions.mode === "gnome"
+            readonly property bool fromTop: !gnome && panelOptions.position === "top"
+            // сколько места оставить под панель или док
+            readonly property int clear: gnome ? hub.shell.dockHeight + 14 : panelOptions.height + 9
+            property bool trayOpen: false
+            readonly property string side: gnome || panelOptions.mode === "center" || panelOptions.center.split(" ").includes("launcher") ? "center"
                                          : panelOptions.right.split(" ").includes("launcher") ? "right" : "left"
             readonly property var rows: hub.commandMode ? hub.commandRows(input.text) : hub.appRows(input.text)
 
@@ -203,9 +209,9 @@ Scope {
             Rectangle {
                 id: box
                 width: Math.min(748, parent.width - 16)
-                height: Math.min(640, parent.height - window.panelOptions.height - 24)
+                height: Math.min(640, parent.height - window.clear - 15)
                 x: window.side === "left" ? 8 : window.side === "right" ? parent.width - width - 8 : (parent.width - width) / 2
-                y: window.fromTop ? window.panelOptions.height + 9 : parent.height - height - window.panelOptions.height - 9
+                y: window.fromTop ? window.clear : parent.height - height - window.clear
                 radius: 20
                 color: Style.bg
                 border.width: 1
@@ -423,6 +429,84 @@ Scope {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 onClicked: { hub.active = false; hub.builtins[0].run() }
+                            }
+                        }
+                        // в режиме gnome панели нет, поэтому значки из трея живут здесь, за стрелкой
+                        Rectangle {
+                            id: arrow
+                            visible: window.gnome
+                            x: 46
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 34
+                            height: 34
+                            radius: 10
+                            color: window.trayOpen || arrowArea.containsMouse ? Style.hover : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "▴"
+                                color: Style.text
+                                font.pixelSize: 16
+                                rotation: window.trayOpen ? 180 : 0
+                                Behavior on rotation { NumberAnimation { duration: hub.speed } }
+                            }
+                            MouseArea {
+                                id: arrowArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: window.trayOpen = !window.trayOpen
+                            }
+                        }
+                        Rectangle {
+                            visible: window.gnome && window.trayOpen
+                            x: 8
+                            y: -height - 8
+                            width: Math.max(icons.implicitWidth, empty.visible ? empty.implicitWidth : 0) + 16
+                            height: 44
+                            radius: 14
+                            color: Style.side
+                            border.width: 1
+                            border.color: Style.line
+                            MouseArea { anchors.fill: parent }
+                            Text {
+                                id: empty
+                                anchors.centerIn: parent
+                                visible: trayItems.count === 0
+                                text: "в трее пусто"
+                                color: Style.muted
+                                font.pixelSize: 13
+                            }
+                            Row {
+                                id: icons
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Repeater {
+                                    id: trayItems
+                                    model: SystemTray.items
+                                    Rectangle {
+                                        id: item
+                                        required property var modelData
+                                        width: 32
+                                        height: 32
+                                        radius: 8
+                                        color: itemArea.containsMouse ? Style.hover : "transparent"
+                                        IconImage { anchors.centerIn: parent; implicitSize: 20; source: item.modelData.icon }
+                                        MouseArea {
+                                            id: itemArea
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            onClicked: mouse => {
+                                                if (mouse.button === Qt.RightButton || item.modelData.onlyMenu) {
+                                                    const point = item.mapToItem(null, 0, 0)
+                                                    item.modelData.display(window, point.x, point.y)
+                                                } else {
+                                                    item.modelData.activate()
+                                                    hub.active = false
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         Row {

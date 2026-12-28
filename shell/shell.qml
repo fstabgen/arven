@@ -1,5 +1,6 @@
 //@ pragma Env QT_QUICK_CONTROLS_STYLE = Basic
 //@ pragma IconTheme Papirus-Dark
+//@ pragma UseQApplication
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -12,6 +13,10 @@ ShellRoot {
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/arven"
     property var settings: null
     property var workspaces: ({})   // по имени экрана
+    // panel.mode "gnome": вместо панели один прячущийся док
+    readonly property bool gnome: settings !== null && settings.panel.mode === "gnome"
+    readonly property int dockHeight: settings ? Math.max(56, settings.panel.height + 12) : 56
+    readonly property bool launcherOpen: launcher.active
 
     FileView {
         id: settingsFile
@@ -37,8 +42,17 @@ ShellRoot {
     }
 
     Variants {
-        model: app.settings ? Quickshell.screens : []
+        model: app.settings && !app.gnome ? Quickshell.screens : []
         Panel {
+            required property var modelData
+            screen: modelData
+            shell: app
+        }
+    }
+
+    Variants {
+        model: app.gnome ? Quickshell.screens : []
+        Dock {
             required property var modelData
             screen: modelData
             shell: app

@@ -50,8 +50,8 @@ def build(s):
     awake = (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "arven-awake").exists()
     off = 0 if awake else int(s["power"]["screen_off_min"])
 
-    if s["panel"]["mode"] not in ("solid", "center", "islands"):
-        sys.exit("panel.mode: solid, center или islands")
+    if s["panel"]["mode"] not in ("solid", "center", "islands", "gnome"):
+        sys.exit("panel.mode: solid, center, islands или gnome")
     check_tiles(s["launcher"]["tiles"])
     height = int(win["title_height"])
     decorator = "pixdecor" if win["rounded"] and pixdecor_ready() else "decoration"

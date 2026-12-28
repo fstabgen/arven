@@ -12,6 +12,10 @@ assert.deepStrictEqual(N.networks(" :40:WPA2:a\n*:30:WPA2:a\n :90::b\n :10:WPA2:
 assert.deepStrictEqual(N.devices("Device AA:BB:CC:DD:EE:0F Мои наушники\nмусор"), [{ mac: "AA:BB:CC:DD:EE:0F", name: "Мои наушники" }])
 const S = load("Search.js", "layoutSwap, calc, rank, frequent, remember")
 const T = load("Tiles.js", "pack, drop, remove, ungroup")
+const D = load("Dock.js", "items")
+const entries = { kitty: { id: "kitty", icon: "kitty" }, files: { id: "files", icon: "folder" } }
+const docked = D.items(["kitty", "missing"], [{ appId: "files" }, { appId: "kitty" }, { appId: "game" }, { appId: "kitty" }], name => entries[name] || null)
+assert.deepStrictEqual(docked.map(i => [i.key, i.icon, i.windows.length]), [["kitty", "kitty", 2], ["files", "folder", 1], ["game", "game", 1]])
 
 const apps = [{ name: "Files", id: "files" }, { name: "Firefox", id: "firefox" }, { name: "Profile Editor", id: "profile" }]
 const now = Date.now()
