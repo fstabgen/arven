@@ -38,6 +38,8 @@ glm
 vulkan-headers
 wayland-protocols
 gtk4
+gnome-themes-extra
+dconf
 xdg-utils
 papirus-icon-theme
 libnotify

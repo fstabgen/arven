@@ -25,6 +25,7 @@
     "workspaces": 9,
     "wallpaper": "dusk.png",
     "logo": true,
+    "dark": true,
     "switcher": true,
     "hide_empty": true,
     "switch_ms": 400

@@ -4,6 +4,8 @@
 GUI-настройки должны менять только settings.json и запускать этот скрипт.
 Wayfire сам перечитывает конфиг после изменения.
 """
+import configparser
+import io
 import json
 import os
 import shlex
@@ -265,6 +267,35 @@ def seed():
             write(target, (ROOT / "defaults" / name).read_text(encoding="utf-8"))
 
 
+def theme(dark):
+    """Тёмный или светлый вид программ GTK и Qt. Остальное в их настройках не трогаем."""
+    for folder in ("gtk-3.0", "gtk-4.0"):
+        path = CONFIG.parent / folder / "settings.ini"
+        ini = configparser.ConfigParser(interpolation=None)
+        ini.optionxform = str
+        try:
+            ini.read(path, encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError):
+            continue                                  # чужой файл с ошибкой не переписываем
+        if not ini.has_section("Settings"):
+            ini.add_section("Settings")
+        ini.set("Settings", "gtk-application-prefer-dark-theme", "1" if dark else "0")
+        if folder == "gtk-3.0":
+            ini.set("Settings", "gtk-theme-name", "Adwaita-dark" if dark else "Adwaita")
+        out = io.StringIO()
+        ini.write(out, space_around_delimiters=False)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write(path, out.getvalue())
+    # libadwaita (Nautilus и другие) и порталы смотрят сюда
+    for key, value in (("color-scheme", "prefer-dark" if dark else "default"),
+                       ("gtk-theme", "Adwaita-dark" if dark else "Adwaita")):
+        try:
+            subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", key, value],
+                           capture_output=True, timeout=10, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            break
+
+
 def apps_menu():
     """«Arven Update» и «Arven Store» в «Пуске»."""
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
@@ -306,6 +337,7 @@ def main():
     portals.mkdir(exist_ok=True)
     write(portals / "arven-portals.conf", PORTALS)
     seed()
+    theme(bool(settings["desktop"]["dark"]))
     apps_menu()
     # внутри сессии новые значения сна применяются сразу
     if save and os.environ.get("WAYLAND_DISPLAY"):

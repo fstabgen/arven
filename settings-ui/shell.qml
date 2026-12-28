@@ -24,6 +24,7 @@ ShellRoot {
     // Новая настройка = одна строка здесь.
     readonly property var pages: [
         { title: "Внешний вид", fields: [
+            { path: "desktop.dark", label: "Тёмная тема программ (GTK и Qt), после повторного входа", type: "bool" },
             { path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
             { path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },
             { path: "desktop.background", label: "Цвет фона", type: "color" },

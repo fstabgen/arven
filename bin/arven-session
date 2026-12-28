@@ -5,6 +5,8 @@ export ARVEN_DIR
 export ARVEN_SESSION=1
 export XDG_CURRENT_DESKTOP=Arven:wlroots
 export XDG_SESSION_TYPE=wayland
+# программы на Qt берут тему (в том числе тёмную) у GTK
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"
 
 # пока поднимается Wayfire, консоль видно около секунды: чистый экран и логотип
 printf '\033[2J\033[H'
