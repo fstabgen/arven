@@ -12,3 +12,4 @@ var accent = "#8A93C8"
 var onAccent = "#14161D"
 var radius = 12
 var soft = "#333A4C"
+var calm = "#5E81AC"          // возврат на стабильную версию

@@ -24,6 +24,9 @@ Item {
     property string level: ""
     property var changes: []
     property string channel: ""
+    // предлагаемая версия старее установленной: так бывает после перехода с main на stable
+    readonly property bool goingBack: !updated && level !== "" && older(next, current)
+    property color runTint: Style.accent     // цвет идущего сейчас обновления
 
     property bool rollbackOn: false
     property var snapshots: []
@@ -45,6 +48,15 @@ Item {
     function refresh() {
         check.running = true
         mounted.running = true
+    }
+
+    function older(a, b) {
+        const left = a.split("."), right = b.split(".")
+        for (let i = 0; i < Math.max(left.length, right.length); i++) {
+            const difference = Number(left[i] || 0) - Number(right[i] || 0)
+            if (difference !== 0) return difference < 0
+        }
+        return false
     }
 
     function parse(text) {
@@ -80,6 +92,7 @@ Item {
     }
 
     function begin() {
+        runTint = goingBack ? Style.calm : Style.accent
         status = ""
         updated = false
         wantsReboot = false
@@ -212,6 +225,7 @@ Item {
         anchors.fill: parent
         source: orb
         on: page.filling
+        tint: page.runTint
     }
 
     ColumnLayout {
@@ -267,10 +281,11 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             text: check.running ? "Ищу обновления…"
                 : page.wantsReboot ? "Нужна перезагрузка"
+                : page.goingBack ? "Вернуться на стабильную " + page.next + "?"
                 : page.level ? "Доступно " + page.level + " обновление"
                 : page.updated ? "Обновлено"
                 : page.current ? "Установлена последняя версия" : ""
-            color: page.level ? Style.accent : Style.text
+            color: page.goingBack ? Style.calm : page.level ? Style.accent : Style.text
             font.pixelSize: 22
             font.weight: Font.DemiBold
         }
@@ -278,7 +293,8 @@ Item {
             opacity: 1 - flood.amount
             Layout.alignment: Qt.AlignHCenter
             visible: page.current !== ""
-            text: page.level && page.next !== page.current ? "Arven " + page.current + " → " + page.next : "Arven " + page.current
+            text: page.goingBack ? "Правки из main пропадут, настройки останутся"
+                : page.level && page.next !== page.current ? "Arven " + page.current + " → " + page.next : "Arven " + page.current
             color: Style.muted
             font.pixelSize: 13
         }
@@ -288,10 +304,13 @@ Item {
             Layout.topMargin: 34
             Layout.bottomMargin: 34
             enabled_: !check.running
-            mode: page.filling ? "filling" : page.wantsReboot ? "reboot" : page.level && !page.updated ? "ready" : "idle"
+            tint: page.filling ? page.runTint : page.goingBack ? Style.calm : Style.accent
+            mode: page.filling ? "filling" : page.wantsReboot ? "reboot" : page.goingBack ? "back"
+                : page.level && !page.updated ? "ready" : "idle"
             level: page.progress
             label: page.filling ? Math.round(page.progress * 100) + "%"
                  : page.wantsReboot ? "Перезагрузить"
+                 : page.goingBack ? "Вернуться"
                  : page.level && !page.updated ? "Обновить"
                  : check.running ? "…" : "Проверить"
             onClicked: page.press()
@@ -303,7 +322,7 @@ Item {
             clip: true
             spacing: 6
             model: page.changes
-            visible: page.level !== ""
+            visible: page.level !== "" && !page.goingBack
             delegate: Text {
                 required property string modelData
                 width: ListView.view.width
@@ -316,7 +335,7 @@ Item {
             }
         }
         // держит колонку во всю ширину, когда списка изменений нет
-        Item { Layout.fillWidth: true; Layout.fillHeight: true; visible: page.level === "" }
+        Item { Layout.fillWidth: true; Layout.fillHeight: true; visible: page.level === "" || page.goingBack }
     }
 
     // ---------- снимки ----------

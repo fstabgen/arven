@@ -205,7 +205,7 @@ Scope {
                 width: Math.min(748, parent.width - 16)
                 height: Math.min(640, parent.height - window.panelOptions.height - 24)
                 x: window.side === "left" ? 8 : window.side === "right" ? parent.width - width - 8 : (parent.width - width) / 2
-                y: window.fromTop ? window.panelOptions.height + 12 : parent.height - height - window.panelOptions.height - 12
+                y: window.fromTop ? window.panelOptions.height + 9 : parent.height - height - window.panelOptions.height - 9
                 radius: 20
                 color: Style.bg
                 border.width: 1

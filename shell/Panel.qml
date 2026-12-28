@@ -17,8 +17,13 @@ PanelWindow {
     readonly property var space: shell.workspaces[screen.name]
 
     anchors { left: true; right: true; top: panel.top; bottom: !panel.top }
-    margins { left: 8; right: 8; top: panel.top ? 6 : 0; bottom: panel.top ? 0 : 6 }
+    // панель прижата ближе к краю экрана, чтобы между ней и окнами оставался просвет
+    readonly property int edge: 3
+    readonly property int gap: 6
+    margins { left: 8; right: 8; top: panel.top ? edge : 0; bottom: panel.top ? 0 : edge }
     implicitHeight: options.height
+    // Wayfire сам добавляет к этой зоне отступ от края
+    exclusiveZone: options.height + gap
     color: "transparent"
 
     // solid — одна полоса; center — «Пуск» и док переезжают в середину; islands — три острова

@@ -307,8 +307,10 @@ ShellRoot {
                 const all = {}, shown = []
                 for (const type in titles) { all[type + ":"] = titles[type]; store[type + ":"] = { type: type } }
                 for (const tile of app.read(field.path)) {
-                    const id = key(tile)
-                    all[id] = titles[tile.type] || tile.path || tile.id || tile.type
+                    // групп может быть несколько, а ключ у каждой должен быть свой
+                    let id = key(tile)
+                    while (store[id] && shown.indexOf(id) >= 0) id += "+"
+                    all[id] = titles[tile.type] || tile.name || tile.path || tile.id || tile.type
                     store[id] = tile
                     shown.push(id)
                 }

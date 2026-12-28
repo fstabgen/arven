@@ -6,6 +6,7 @@ Item {
     id: flood
     property Item source                // кнопка, из которой идёт цвет
     property bool on: false
+    property color tint: Style.accent
     property real amount: on ? 1 : 0
     property point centre: Qt.point(width / 2, height / 2)
     readonly property real reach: Math.hypot(Math.max(centre.x, width - centre.x), Math.max(centre.y, height - centre.y))
@@ -28,7 +29,7 @@ Item {
         width: size
         height: size
         radius: size / 2
-        color: Style.accent
+        color: flood.tint
     }
 
     // брызги в момент взрыва

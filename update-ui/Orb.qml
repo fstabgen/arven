@@ -2,7 +2,7 @@ import QtQuick
 import "ui/Style.js" as Style
 
 // Большая круглая кнопка обновления.
-// mode: "idle" обычная · "ready" светится и пульсирует · "filling" наполняется жидкостью · "reboot" красная
+// mode: "idle" обычная · "ready" светится и пульсирует · "back" возврат: то же, но тише · "filling" наполняется жидкостью · "reboot" красная
 Item {
     id: orb
     implicitWidth: 190
@@ -12,6 +12,9 @@ Item {
     property string label: ""
     property real level: 0              // 0..1
     property bool enabled_: true
+    property color tint: Style.accent
+    readonly property bool glowing: mode === "ready" || mode === "back"
+    readonly property real strength: mode === "back" ? 0.55 : 1     // насколько яркое свечение
     readonly property color red: "#E0707A"
     signal clicked()
 
@@ -20,10 +23,11 @@ Item {
     onPhaseChanged: liquid.requestPaint()
     onLevelChanged: liquid.requestPaint()
     onModeChanged: liquid.requestPaint()
+    onTintChanged: liquid.requestPaint()
 
     property real pulse: 0
     SequentialAnimation on pulse {
-        running: orb.mode === "ready"
+        running: orb.glowing
         loops: Animation.Infinite
         NumberAnimation { from: 0; to: 1; duration: 900; easing.type: Easing.InOutSine }
         NumberAnimation { from: 1; to: 0; duration: 900; easing.type: Easing.InOutSine }
@@ -35,24 +39,24 @@ Item {
         Rectangle {
             required property int index
             anchors.centerIn: parent
-            width: orb.width + (index + 1) * (6 + 6 * orb.pulse)
+            width: orb.width + (index + 1) * (6 + 6 * orb.pulse * orb.strength)
             height: width
             radius: width / 2
-            color: Style.accent
-            opacity: orb.mode === "ready" ? (0.05 + 0.04 * orb.pulse) * (1 - index / 7) : 0
+            color: orb.tint
+            opacity: orb.glowing ? (0.05 + 0.04 * orb.pulse) * (1 - index / 7) * orb.strength : 0
         }
     }
 
     Item {
         id: body
         anchors.fill: parent
-        scale: orb.mode === "ready" ? 1 + 0.04 * orb.pulse : area.pressed ? 0.96 : area.containsMouse ? 1.02 : 1
-        Behavior on scale { enabled: orb.mode !== "ready"; NumberAnimation { duration: 140 } }
+        scale: orb.glowing ? 1 + 0.04 * orb.pulse * orb.strength : area.pressed ? 0.96 : area.containsMouse ? 1.02 : 1
+        Behavior on scale { enabled: !orb.glowing; NumberAnimation { duration: 140 } }
 
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: orb.mode === "ready" ? Style.accent : orb.mode === "reboot" ? orb.red
+            color: orb.glowing ? orb.tint : orb.mode === "reboot" ? orb.red
                  : orb.mode === "filling" ? Style.bg : Style.card
             border.width: orb.mode === "idle" ? 1 : 0
             border.color: Style.line
@@ -78,7 +82,7 @@ Item {
                     c.lineTo(w, h)
                     c.closePath()
                     c.globalAlpha = wave.alpha
-                    c.fillStyle = Style.accent
+                    c.fillStyle = orb.tint
                     c.fill()
                 }
             }
@@ -87,8 +91,8 @@ Item {
             id: caption
             anchors.centerIn: parent
             text: orb.label
-            color: orb.mode === "ready" || orb.mode === "reboot" ? Style.onAccent
-                 : orb.mode === "filling" ? Style.accent : Style.text
+            color: orb.glowing || orb.mode === "reboot" ? Style.onAccent
+                 : orb.mode === "filling" ? orb.tint : Style.text
             font.pixelSize: orb.mode === "filling" ? 34 : 19
             font.weight: Font.DemiBold
         }
