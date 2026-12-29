@@ -45,21 +45,33 @@ dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
 
 command -v git >/dev/null || sudo pacman -S git
 
+# строки для лога; при --status стандартный выход занят окном, поэтому пишем в поток ошибок
+note() {
+    if [[ $mode == --status ]]; then echo "$*" >&2; else echo "$*"; fi
+}
+# без этого git может молча висеть на плохой связи хоть вечность
+fetch() {
+    GIT_TERMINAL_PROMPT=0 timeout 180 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 "$@"
+}
+offline="GitHub не отвечает. Проверь сеть или VPN."
+
 # в кэше лежит только копия с GitHub, её можно смело переписывать
 [[ $mode == --status ]] || echo "Ищу обновления Arven…"
 if [[ -d $repo/.git ]]; then
-    git -C "$repo" fetch -q origin "$branch" || { echo "Не удалось связаться с GitHub. Проверь сеть."; exit 1; }
+    note "скачиваю ветку $branch с GitHub…"
+    fetch -C "$repo" fetch -q origin "$branch" || { echo "$offline" >&2; exit 1; }
     git -C "$repo" reset -q --hard FETCH_HEAD
 else
     rm -rf "$repo"
-    git clone -q -b "$branch" "${ARVEN_REPO:-https://github.com/fstabgen/arven}" "$repo" ||
-        { echo "Не удалось связаться с GitHub. Проверь сеть."; exit 1; }
+    note "первое скачивание репозитория…"
+    fetch clone -q -b "$branch" "${ARVEN_REPO:-https://github.com/fstabgen/arven}" "$repo" ||
+        { echo "$offline" >&2; exit 1; }
 fi
 
 new="$(git -C "$repo" rev-parse HEAD)"
 # сколько правок в ветке поверх stable: это третья цифра версии
 ahead=0
-if [[ $branch != stable ]] && git -C "$repo" fetch -q origin "+refs/heads/stable:refs/remotes/origin/stable"; then
+if [[ $branch != stable ]] && fetch -C "$repo" fetch -q origin "+refs/heads/stable:refs/remotes/origin/stable"; then
     ahead="$(git -C "$repo" rev-list --count origin/stable..HEAD)"
 fi
 old="$(cat "$dir/.version" 2>/dev/null || true)"
@@ -135,6 +147,7 @@ fi
 
 # ставим только то, чего ещё нет
 step 8 15
+note "проверяю пакеты…"
 mapfile -t packages < "$repo/packages.txt"
 mapfile -t missing < <(pacman -T "${packages[@]}")
 if ((${#missing[@]})); then
@@ -159,6 +172,7 @@ if ((${#missing[@]})); then
 fi
 
 step 60 68
+note "копирую файлы arven…"
 # сама программа живёт вне кэша, чтобы чистка кэша ничего не сломала
 mkdir -p "$(dirname "$dir")"
 rm -rf "$dir.new" "$dir.old"
@@ -172,9 +186,11 @@ rm -rf "$dir.old"
 
 # скругление окон; неудача не мешает обновлению
 step 70 92
+note "собираю скругления окон…"
 "$dir/bin/arven-pixdecor" || true
 
 step 93 98
+note "применяю настройки…"
 "$dir/bin/arven-apply"
 step 100 100
 if [[ $mode == --gui ]] && ((reboot)); then echo "reboot=1"; fi

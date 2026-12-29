@@ -45,6 +45,18 @@ Item {
     property bool updated: false
     property bool wantsReboot: false
 
+    // вывод команд для фона; пароль сюда не попадает: он уходит только на вход sudo
+    property bool showLog: false
+    property var errorLines: []
+    readonly property string errorText: errorLines.slice(-8).join("\n").trim()
+
+    ListModel { id: journal }
+
+    function log(line) {
+        journal.append({ line: line })
+        if (journal.count > 200) journal.remove(0)
+    }
+
     function refresh() {
         check.running = true
         mounted.running = true
@@ -88,6 +100,8 @@ Item {
         secret = password
         action.done = done
         action.command = argv
+        errorLines = []
+        log("$ " + argv.map(part => part.replace(/^.*\//, "") || "''").join(" "))
         action.running = true
     }
 
@@ -134,7 +148,7 @@ Item {
                 return
             }
             if (code === 0) finish(action.reboot)
-            else fail("Не получилось: " + errors.text.trim())
+            else fail("Не получилось: " + page.errorText)
         })
     }
 
@@ -172,6 +186,7 @@ Item {
         id: check
         command: [page.root + "/bin/arven-update", "--status"]
         stdout: StdioCollector { onStreamFinished: page.parse(text) }
+        stderr: SplitParser { onRead: line => page.log(line) }
         onExited: exitCode => { if (exitCode !== 0) page.status = "Не удалось проверить обновления. Есть сеть?" }
     }
     Process {
@@ -197,13 +212,20 @@ Item {
                 const step = /^progress=(\d+) (\d+)$/.exec(line)
                 if (step) page.advance(step[1] / 100, step[2] / 100)
                 else if (line === "reboot=1") action.reboot = true
+                else page.log(line)
             }
         }
         onStarted: {
             write(page.secret + "\n")
             page.secret = ""
         }
-        stderr: StdioCollector { id: errors }
+        stderr: SplitParser {
+            onRead: line => {
+                page.errorLines.push(line)
+                page.errorLines = page.errorLines.slice(-8)
+                page.log(line)
+            }
+        }
         onExited: exitCode => done(exitCode)
     }
     Process { id: reboot; command: ["systemctl", "reboot"] }
@@ -217,6 +239,33 @@ Item {
         source: orb
         on: page.filling
         tint: page.runTint
+    }
+
+    ListView {
+        id: feed
+        anchors { fill: parent; leftMargin: 20; rightMargin: 20; topMargin: 108; bottomMargin: 12 }
+        visible: opacity > 0
+        opacity: page.showLog && page.tab === 0 ? 0.55 : 0
+        Behavior on opacity { NumberAnimation { duration: 250 } }
+        interactive: false
+        clip: true
+        model: journal
+        // свежие строки прижаты к низу
+        verticalLayoutDirection: ListView.TopToBottom
+        onCountChanged: Qt.callLater(positionViewAtEnd)
+        onHeightChanged: Qt.callLater(positionViewAtEnd)
+        header: Item { width: 1; height: Math.max(0, feed.height - journal.count * 17) }
+        delegate: Text {
+            required property string line
+            width: ListView.view.width
+            height: 17
+            text: line
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.family: "monospace"
+            font.pixelSize: 12
+            color: flood.amount > 0.5 ? Style.dark : Style.muted
+        }
     }
 
     ColumnLayout {
@@ -242,15 +291,27 @@ Item {
         Tab { text: "Магазин"; number: 2 }
     }
     // ветка обновлений — в правом углу под вкладками
-    Drop {
-        visible: page.tab === 0 && page.channel !== ""
-        enabled: !page.busy
-        opacity: 1 - flood.amount
-        Layout.alignment: Qt.AlignRight
+    RowLayout {
+        visible: page.tab === 0
+        Layout.fillWidth: true
         z: 2
-        options: ["stable", "main"]
-        value: page.channel
-        onPicked: name => { page.updated = false; page.setChannel(name) }
+        // логи нужнее всего во время обновления, поэтому эта кнопка не прячется
+        ArButton {
+            text: "логи"
+            active: page.showLog
+            Layout.alignment: Qt.AlignTop
+            onClicked: page.showLog = !page.showLog
+        }
+        Item { Layout.fillWidth: true }
+        Drop {
+            visible: page.channel !== ""
+            enabled: !page.busy
+            opacity: 1 - flood.amount
+            Layout.alignment: Qt.AlignTop
+            options: ["stable", "main"]
+            value: page.channel
+            onPicked: name => { page.updated = false; page.setChannel(name) }
+        }
     }
 
     Store {
@@ -459,7 +520,7 @@ Item {
         id: ritual
         anchors.fill: parent
         runner: page.run
-        complaint: () => errors.text.trim()
+        complaint: () => page.errorText
         onRolledBack: page.rebootNeeded = true
         onReboot: reboot.running = true
         onFinished: page.refresh()
