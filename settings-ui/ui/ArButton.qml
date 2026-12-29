@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import "Style.js" as Style
 
 Button {
     id: button

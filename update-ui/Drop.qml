@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "ui/Style.js" as Style
+import "ui"
 
 // Маленький выпадающий список.
 Rectangle {

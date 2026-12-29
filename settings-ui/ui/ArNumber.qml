@@ -1,5 +1,4 @@
 import QtQuick
-import "Style.js" as Style
 
 // Число с кнопками − и +.
 Row {

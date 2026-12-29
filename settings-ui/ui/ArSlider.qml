@@ -1,5 +1,4 @@
 import QtQuick
-import "Style.js" as Style
 
 // Толстый ползунок от 0 до 1. Тянуть, щёлкнуть или крутить колесом.
 Item {

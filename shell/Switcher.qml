@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
-import "ui/Style.js" as Style
+import "ui"
 
 // Переход между столами: экран темнеет, показаны все столы и пилюли снизу.
 // Окно не принимает ни мышь, ни клавиатуру.

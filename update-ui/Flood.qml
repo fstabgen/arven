@@ -1,5 +1,5 @@
 import QtQuick
-import "ui/Style.js" as Style
+import "ui"
 
 // Цвет кнопки: взрывается из неё на всё окно и потом втягивается обратно.
 Item {

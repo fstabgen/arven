@@ -1,6 +1,5 @@
 import QtQuick
 import "ui"
-import "ui/Style.js" as Style
 
 // Заблокировать, перезагрузить, выключить. Подтверждение вырастает прямо из кнопки.
 Row {

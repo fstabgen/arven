@@ -8,7 +8,6 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
 import "ui"
-import "ui/Style.js" as Style
 
 // Окно настроек Arven. Само файлы не пишет: отдаёт JSON в arven-apply,
 // а тот проверяет значения и только потом сохраняет.
@@ -65,6 +64,7 @@ ShellRoot {
             { path: "keyboard.switch", label: "Переключение раскладок", type: "switch" },
             { path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
             { path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" },
+            { path: "desktop.matugen", label: "Цвета из обоев (matugen)", type: "bool" },
             { path: "clipboard.enabled", label: "История буфера обмена", type: "bool" },
             { path: "clipboard.keep", label: "Помнить историю после выхода", type: "bool" }
         ] },

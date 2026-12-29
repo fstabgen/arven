@@ -49,3 +49,4 @@ wlr-randr
 cliphist
 gammastep
 power-profiles-daemon
+matugen

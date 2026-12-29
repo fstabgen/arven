@@ -4,7 +4,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../ui"
-import "../ui/Style.js" as Style
 import "Displays.js" as Displays
 
 // Экраны рисуются как есть: их можно перетаскивать. Новый режим держится 15 секунд,

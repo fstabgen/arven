@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell.Widgets
-import "Style.js" as Style
 
 // Одна строка обоев. ListView создаёт только видимые миниатюры,
 // поэтому картинки подгружаются по три, пока их листают.

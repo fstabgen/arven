@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "ui"
-import "ui/Style.js" as Style
 
 // История буфера (Super+V). Enter — снова положить в буфер, Del — забыть.
 Scope {

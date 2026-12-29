@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pipewire
-import "ui/Style.js" as Style
+import "ui"
 
 // Всплывающий индикатор громкости и яркости внизу экрана.
 Scope {

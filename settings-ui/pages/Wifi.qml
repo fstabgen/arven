@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell.Io
 import "../ui"
-import "../ui/Style.js" as Style
 import "Net.js" as Net
 
 // Сети через nmcli. Пароль передаётся на вход программы, а не в командной строке.

@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell.Services.Pipewire
 import "../ui"
-import "../ui/Style.js" as Style
 
 // Выход, микрофон и громкость каждой программы. Всё меняется сразу.
 ScrollView {

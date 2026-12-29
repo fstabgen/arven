@@ -1,7 +1,7 @@
 //@ pragma Env QT_QUICK_CONTROLS_STYLE = Basic
 import QtQuick
 import Quickshell
-import "ui/Style.js" as Style
+import "ui"
 
 // Окно «Arven Update».
 ShellRoot {

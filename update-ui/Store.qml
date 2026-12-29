@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell.Io
 import "ui"
-import "ui/Style.js" as Style
 
 // Магазин: список программ установщика, карточка программы и установка прямо в ней.
 // Вопросы sudo, pacman и yay приходят из «arven-store gui», ответы уходят ему на вход.

@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "ui"
-import "ui/Style.js" as Style
 
 // Экран замораживается, выделяется область, под ней кнопки.
 Scope {

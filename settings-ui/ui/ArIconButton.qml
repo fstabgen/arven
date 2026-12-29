@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import "Style.js" as Style
 
 // Кнопка с картинкой и подсказкой при наведении.
 Button {

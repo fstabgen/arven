@@ -1,5 +1,4 @@
 import QtQuick
-import "Style.js" as Style
 
 // Перетаскиваемые «таблетки». lists: по списку на зону, остальное из names лежит в «Доступных».
 Item {

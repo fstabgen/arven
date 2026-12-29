@@ -7,7 +7,6 @@ import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import "ui"
-import "ui/Style.js" as Style
 
 PanelWindow {
     id: panel

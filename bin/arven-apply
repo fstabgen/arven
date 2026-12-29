@@ -65,6 +65,96 @@ def check_night(night):
             raise ValueError(f"night.{key}: время вида 21:00")
 
 
+# роли matugen → наши цвета
+ROLES = {"bg": "surface", "side": "surface", "card": "surface_container", "field": "surface_container",
+         "hover": "surface_container_highest", "line": "outline_variant", "text": "on_surface",
+         "muted": "outline", "accent": "primary", "onAccent": "on_primary", "soft": "surface_container_high"}
+
+
+def tinted(settings, palette):
+    """копия настроек с рамками окон в цветах обоев. в settings.json это не попадает."""
+    if not palette:
+        return settings
+    copy = json.loads(json.dumps(settings))
+    copy["windows"].update(active_color=palette["soft"] + "FF", inactive_color=palette["card"] + "FF")
+    return copy
+
+
+def parse_palette(data):
+    """цвета тёмной схемы из вывода matugen: форматы 3 и 4 версий различаются."""
+    colors = data["colors"]
+    if "dark" in colors and "primary" not in colors:
+        colors = {role: {"dark": value} for role, value in colors["dark"].items()}
+    found = {}
+    for ours, role in ROLES.items():
+        value = colors[role]["dark"]
+        value = value["color"] if isinstance(value, dict) else value
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            raise ValueError(f"непонятный цвет от matugen: {value!r}")
+        found[ours] = value
+    return found
+
+
+def wallpaper_file(desktop):
+    name = desktop.get("wallpaper")
+    if not name:
+        return None
+    image = Path(name).expanduser()
+    if not image.is_absolute():
+        image = ROOT / "wallpapers" / ("" if desktop.get("logo", True) else "plain") / name
+    return image if image.is_file() else None
+
+
+def matugen(source):
+    """source — аргументы matugen: картинка или цвет."""
+    base = ["matugen", *source, "--json", "hex", "--dry-run", "-m", "dark"]
+    # 4-я версия без номера цвета спрашивает его у человека, 3-я такого ключа не знает
+    for extra in (["--source-color-index", "0"], []):
+        done = subprocess.run(base + extra, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
+        if done.returncode == 0:
+            return parse_palette(json.loads(done.stdout))
+    raise ValueError(done.stderr.strip()[-300:])
+
+
+def colors(desktop):
+    """палитра из обоев; пустая, если выключено или не вышло. заодно пишет colors.json для окон."""
+    path = CONFIG / "colors.json"
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
+    new = {"source": "", "colors": {}}
+    if desktop.get("matugen"):
+        image = wallpaper_file(desktop)
+        key = f"{image}:{image.stat().st_mtime_ns}" if image else desktop["background"][:7]
+        if old.get("source") == key and old.get("colors"):
+            return old["colors"]                      # та же картинка, считать заново незачем
+        try:
+            new = {"source": key, "colors": matugen(["image", str(image)] if image
+                                                    else ["color", "hex", desktop["background"][:7]])}
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+            print(f"matugen не сработал: {error}", file=sys.stderr)
+    if new != old:
+        write(path, json.dumps(new) + "\n")
+        kitty_colors(new["colors"])
+    return new["colors"]
+
+
+def kitty_colors(palette):
+    """цвета терминала отдельным файлом; сам kitty.conf остаётся твоим."""
+    keys = (("background", "bg"), ("foreground", "text"), ("cursor", "accent"),
+            ("selection_background", "soft"), ("selection_foreground", "text"))
+    write(CONFIG / "kitty-colors.conf", "".join(f"{key} {palette[ours]}\n" for key, ours in keys) if palette else "")
+    conf = CONFIG.parent / "kitty" / "kitty.conf"
+    line = "globinclude ../arven/kitty-colors.conf"
+    if palette and conf.is_file():
+        text = conf.read_text(encoding="utf-8", errors="surrogateescape")
+        if line not in text:
+            with conf.open("a", encoding="utf-8") as file:
+                file.write(f"\n# цвета из обоев (Arven)\n{line}\n")
+    subprocess.run(["pkill", "-USR1", "-u", str(os.getuid()), "-x", "kitty"], check=False)
+
+
 def build(s):
     win, desk, keys, apps = s["windows"], s["desktop"], s["keys"], s["apps"]
     count = int(desk["workspaces"])
@@ -369,7 +459,9 @@ def main():
         if not save and user:
             upgrade(user)
         settings = merge(defaults, user)
-        text = build(settings)
+        build(settings)                              # сначала проверка настроек
+        palette = colors(settings["desktop"])
+        text = build(tinted(settings, palette))
     except (json.JSONDecodeError, KeyError, ValueError, TypeError) as error:
         sys.exit(f"Ошибка в настройках: {error}")
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "arven"

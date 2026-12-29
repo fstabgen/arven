@@ -1,5 +1,4 @@
 import QtQuick
-import "Style.js" as Style
 
 // Луна и солнце. Значки нарисованы, чтобы не зависеть от шрифтов.
 Rectangle {

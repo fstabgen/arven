@@ -4,7 +4,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "ui"
-import "ui/Style.js" as Style
 
 // Обновления Arven и снимки системы. Всё с правами root идёт через sudo:
 // пароль передаётся только на вход программы.
@@ -17,7 +16,7 @@ Item {
     property string status: ""
     property bool busy: check.running || action.running
     // идёт то, что нельзя обрывать
-    property bool working: action.running || store.installing
+    property bool working: action.running || store.installing || ritual.stage === "filling" || ritual.stage === "burst"
 
     property string current: ""
     property string next: ""
@@ -26,10 +25,11 @@ Item {
     property string channel: ""
     // предлагаемая версия старее установленной: так бывает после перехода с main на stable
     readonly property bool goingBack: !updated && level !== "" && older(next, current)
-    property color runTint: Style.accent     // цвет идущего сейчас обновления
+    property color runTint: Style.gold       // цвет идущего сейчас обновления
 
     property bool rollbackOn: false
     property var snapshots: []
+    property int picked: 0              // выбранный снимок, 0 — самый новый
 
     // что сделать после ввода пароля
     property var pending: null
@@ -92,7 +92,7 @@ Item {
     }
 
     function begin() {
-        runTint = goingBack ? Style.calm : Style.accent
+        runTint = goingBack ? Style.calm : Style.gold
         status = ""
         updated = false
         wantsReboot = false
@@ -168,15 +168,6 @@ Item {
         switcher.running = true
     }
 
-    // только копия из /usr/local/bin: её не может подменить обычный пользователь
-    function snapshot(args, password, message) {
-        run(["sudo", "-S", "-k", "-p", "", "/usr/local/bin/arven-snapshot"].concat(args), password, code => {
-            status = code === 0 ? message : "Не получилось: " + errors.text.trim()
-            if (code === 0 && args[0] === "rollback") rebootNeeded = true
-            refresh()
-        })
-    }
-
     Process {
         id: check
         command: [page.root + "/bin/arven-update", "--status"]
@@ -194,7 +185,7 @@ Item {
     Process {
         id: list
         command: ["ls", "-1r", "/.snapshots"]
-        stdout: StdioCollector { onStreamFinished: page.snapshots = text.split("\n").filter(name => name) }
+        stdout: StdioCollector { onStreamFinished: { page.snapshots = text.split("\n").filter(name => name); page.picked = 0 } }
     }
     Process {
         id: action
@@ -285,7 +276,7 @@ Item {
                 : page.level ? "Доступно " + page.level + " обновление"
                 : page.updated ? "Обновлено"
                 : page.current ? "Установлена последняя версия" : ""
-            color: page.goingBack ? Style.calm : page.level ? Style.accent : Style.text
+            color: page.goingBack ? Style.calm : page.level ? Style.gold : Style.text
             font.pixelSize: 22
             font.weight: Font.DemiBold
         }
@@ -304,7 +295,7 @@ Item {
             Layout.topMargin: 34
             Layout.bottomMargin: 34
             enabled_: !check.running
-            tint: page.filling ? page.runTint : page.goingBack ? Style.calm : Style.accent
+            tint: page.filling ? page.runTint : page.goingBack ? Style.calm : Style.gold
             mode: page.filling ? "filling" : page.wantsReboot ? "reboot" : page.goingBack ? "back"
                 : page.level && !page.updated ? "ready" : "idle"
             level: page.progress
@@ -353,39 +344,64 @@ Item {
             delegate: Rectangle {
                 id: row
                 required property string modelData
+                required property int index
+                readonly property bool here: page.picked === index
                 width: ListView.view.width
                 height: 48
                 radius: Style.radius
-                color: Style.card
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    Text {
-                        // 2026-12-28_06-30-00_пометка
-                        text: row.modelData.slice(0, 10) + "  " + row.modelData.slice(11, 16).replace("-", ":")
-                              + "   " + row.modelData.slice(20)
-                        color: Style.text
-                        font.pixelSize: 14
-                        Layout.fillWidth: true
-                    }
-                    ArButton {
-                        text: "Откатить"
-                        enabled: !page.busy
-                        onClicked: page.ask("Вернуть систему к этому снимку? Файлы в /home останутся. Пароль:",
-                                            password => page.snapshot(["rollback", row.modelData], password,
-                                                                      "Откат готов. Перезагрузите компьютер."))
-                    }
+                color: here ? Style.card : "transparent"
+                border.width: here ? 1 : 0
+                border.color: Style.danger
+                Text {
+                    // 2026-12-28_06-30-00_пометка
+                    anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+                    text: row.modelData.slice(0, 10) + "  " + row.modelData.slice(11, 16).replace("-", ":")
+                          + "   " + row.modelData.slice(20)
+                    textFormat: Text.PlainText
+                    color: row.here ? Style.text : Style.muted
+                    font.pixelSize: 14
                 }
+                MouseArea { anchors.fill: parent; onClicked: page.picked = row.index }
             }
         }
+        Text {
+            visible: page.snapshots.length === 0
+            Layout.alignment: Qt.AlignHCenter
+            text: "снимков пока нет"
+            color: Style.muted
+            font.pixelSize: 13
+        }
         RowLayout {
-            Item { Layout.fillWidth: true }
-            ArButton {
-                text: "Сделать снимок"
-                primary: true
+            spacing: 10
+            component Big: Rectangle {
+                id: big
+                property string label
+                property color tint
+                signal clicked()
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                implicitHeight: 52
+                radius: 16
+                color: over.containsMouse ? Qt.lighter(tint, 1.08) : tint
+                opacity: enabled ? 1 : 0.4
+                scale: over.pressed ? 0.97 : 1
+                Behavior on scale { NumberAnimation { duration: 100 } }
+                Text { anchors.centerIn: parent; text: big.label; color: Style.dark; font.pixelSize: 16; font.weight: Font.DemiBold }
+                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: big.clicked() }
+            }
+            Big {
+                id: back
+                label: "откатить"
+                tint: Style.danger
+                enabled: !page.busy && page.snapshots.length > 0
+                onClicked: ritual.open("rollback", back, page.snapshots[page.picked])
+            }
+            Big {
+                id: shoot
+                label: "сделать снимок"
+                tint: Style.fresh
                 enabled: !page.busy
-                onClicked: page.ask("Пароль, чтобы сделать снимок:",
-                                    password => page.snapshot(["create", "manual"], password, "Снимок сделан"))
+                onClicked: ritual.open("create", shoot)
             }
         }
     }
@@ -436,5 +452,16 @@ Item {
         }
         ArButton { text: "Перезагрузить"; visible: page.rebootNeeded && page.tab === 1; onClicked: reboot.running = true }
     }
+    }
+
+    // только копия из /usr/local/bin: её не может подменить обычный пользователь
+    Ritual {
+        id: ritual
+        anchors.fill: parent
+        runner: page.run
+        complaint: () => errors.text.trim()
+        onRolledBack: page.rebootNeeded = true
+        onReboot: reboot.running = true
+        onFinished: page.refresh()
     }
 }

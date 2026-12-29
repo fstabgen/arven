@@ -1,5 +1,4 @@
 import QtQuick
-import "Style.js" as Style
 
 // Сочетание задаётся нажатием. Формат как у Wayfire: <super> KEY_Q
 ArButton {

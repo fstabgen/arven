@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import "ui"
-import "ui/Style.js" as Style
 
 // Длинная плитка: что играет и столбики cava. cava запускается, только пока открыт
 // «Пуск» и плеер играет, поэтому в простое звуковое устройство никто не держит.

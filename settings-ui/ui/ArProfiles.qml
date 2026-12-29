@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell.Io
 import Quickshell.Services.UPower
-import "Style.js" as Style
 
 // Режим питания. Меняется сразу, в settings.json не пишется: его помнит система.
 Column {

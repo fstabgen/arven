@@ -4,7 +4,6 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.Notifications
 import "ui"
-import "ui/Style.js" as Style
 
 // Уведомления: карточки в правом верхнем углу.
 Scope {

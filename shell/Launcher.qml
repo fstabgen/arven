@@ -6,7 +6,6 @@ import Quickshell.Services.SystemTray
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "ui"
-import "ui/Style.js" as Style
 import "js/Search.js" as Search
 
 // «Пуск»: слева плитки, справа программы и поиск. Строка, начатая с «>», — оболочка команд

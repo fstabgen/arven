@@ -4,7 +4,6 @@ import Quickshell.Io
 import Quickshell.Services.UPower
 import Quickshell.Widgets
 import "ui"
-import "ui/Style.js" as Style
 import "js/Tiles.js" as Tiles
 
 // Сетка плиток. Перетаскивание меняет порядок, программа на программу — группа,

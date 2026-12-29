@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
-import "ui/Style.js" as Style
+import "ui"
 import "js/Dock.js" as Dock
 
 // Док (panel.mode = "dock"). Виден, пока окна его не задевают; если окно заезжает на его место,

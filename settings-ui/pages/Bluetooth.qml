@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell.Io
 import "../ui"
-import "../ui/Style.js" as Style
 import "Net.js" as Net
 
 // Устройства через bluetoothctl. Ввод PIN-кода пока не поддерживается.

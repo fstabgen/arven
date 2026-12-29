@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell.Services.UPower
-import "ui/Style.js" as Style
+import "ui"
 
 // Содержимое плиток-виджетов. Только показывает: нажатия обрабатывает LauncherTiles.
 // data приходит из `arven-server stats`, running = «Пуск» открыт.

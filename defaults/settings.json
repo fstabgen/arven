@@ -27,6 +27,7 @@
     "wallpaper_dir": "~/Pictures/Wallpapers",
     "logo": true,
     "dark": true,
+    "matugen": false,
     "switcher": true,
     "hide_empty": true,
     "switch_ms": 400

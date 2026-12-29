@@ -1,5 +1,5 @@
 import QtQuick
-import "ui/Style.js" as Style
+import "ui"
 
 // Большая круглая кнопка обновления.
 // mode: "idle" обычная · "ready" светится и пульсирует · "back" возврат: то же, но тише · "filling" наполняется жидкостью · "reboot" красная
@@ -16,6 +16,7 @@ Item {
     readonly property bool glowing: mode === "ready" || mode === "back"
     readonly property real strength: mode === "back" ? 0.55 : 1     // насколько яркое свечение
     readonly property color red: "#E0707A"
+    readonly property bool pressed: area.pressed
     signal clicked()
 
     property real phase: 0
@@ -91,7 +92,7 @@ Item {
             id: caption
             anchors.centerIn: parent
             text: orb.label
-            color: orb.glowing || orb.mode === "reboot" ? Style.onAccent
+            color: orb.glowing || orb.mode === "reboot" ? Style.dark
                  : orb.mode === "filling" ? orb.tint : Style.text
             font.pixelSize: orb.mode === "filling" ? 34 : 19
             font.weight: Font.DemiBold
@@ -108,7 +109,7 @@ Item {
                 y: caption.y - parent.y
                 text: caption.text
                 font: caption.font
-                color: Style.onAccent
+                color: Style.dark
             }
         }
     }
