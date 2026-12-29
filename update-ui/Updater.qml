@@ -243,9 +243,9 @@ Item {
 
     ListView {
         id: feed
-        anchors { fill: parent; leftMargin: 20; rightMargin: 20; topMargin: 108; bottomMargin: 12 }
+        anchors { fill: parent; leftMargin: 20; rightMargin: 20; topMargin: 64; bottomMargin: 12 }
         visible: opacity > 0
-        opacity: page.showLog && page.tab === 0 ? 0.55 : 0
+        opacity: page.showLog ? 0.55 : 0
         Behavior on opacity { NumberAnimation { duration: 250 } }
         interactive: false
         clip: true
@@ -275,12 +275,13 @@ Item {
 
     // вкладки делят ширину окна поровну
     RowLayout {
-        opacity: 1 - flood.amount
-        enabled: !page.filling
         Layout.fillWidth: true
         spacing: 8
         component Tab: ArButton {
             required property int number
+            // во время обновления вкладки прячутся, а кнопка логов остаётся
+            opacity: 1 - flood.amount
+            enabled: !page.filling
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             active: page.tab === number
@@ -289,29 +290,51 @@ Item {
         Tab { text: "Обновления"; number: 0 }
         Tab { text: "Снимки"; number: 1; visible: page.rollbackOn }
         Tab { text: "Магазин"; number: 2 }
+        // логи: листок со строчками
+        ArButton {
+            id: logs
+            implicitWidth: 36
+            leftPadding: 0
+            rightPadding: 0
+            active: page.showLog
+            onClicked: page.showLog = !page.showLog
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: "логи"
+            contentItem: Item {
+                Rectangle {
+                    id: sheet
+                    readonly property color ink: page.showLog ? Style.accent
+                        : flood.amount > 0.5 ? Style.dark : Style.text
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 19
+                    radius: 3
+                    color: "transparent"
+                    border { width: 2; color: ink }
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Repeater {
+                            model: 3
+                            Rectangle { required property int index; width: index === 2 ? 5 : 8; height: 2; color: sheet.ink }
+                        }
+                    }
+                }
+            }
+        }
     }
     // ветка обновлений — в правом углу под вкладками
-    RowLayout {
-        visible: page.tab === 0
-        Layout.fillWidth: true
+    // ветка обновлений — в правом углу под вкладками
+    Drop {
+        visible: page.tab === 0 && page.channel !== ""
+        enabled: !page.busy
+        opacity: 1 - flood.amount
+        Layout.alignment: Qt.AlignRight
         z: 2
-        // логи нужнее всего во время обновления, поэтому эта кнопка не прячется
-        ArButton {
-            text: "логи"
-            active: page.showLog
-            Layout.alignment: Qt.AlignTop
-            onClicked: page.showLog = !page.showLog
-        }
-        Item { Layout.fillWidth: true }
-        Drop {
-            visible: page.channel !== ""
-            enabled: !page.busy
-            opacity: 1 - flood.amount
-            Layout.alignment: Qt.AlignTop
-            options: ["stable", "main"]
-            value: page.channel
-            onPicked: name => { page.updated = false; page.setChannel(name) }
-        }
+        options: ["stable", "main"]
+        value: page.channel
+        onPicked: name => { page.updated = false; page.setChannel(name) }
     }
 
     Store {
