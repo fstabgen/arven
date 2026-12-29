@@ -3,6 +3,10 @@
 #
 #   arven-lock             заблокировать
 #   arven-lock --preview   то же в обычном окне, чтобы проверить без риска
+#
+# если экран завис: ctrl+alt+f2, войти и набрать
+#   pkill -f '^quickshell -p .*/lock$'
+# тогда вместо него встанет swaylock, и сессия не пропадёт
 dir=$(dirname "$(dirname "$(readlink -f "$0")")")
 if [ "${1:-}" = --preview ]; then
     ARVEN_LOCK_PREVIEW=1 exec quickshell -p "$dir/lock"
@@ -12,9 +16,16 @@ run="${XDG_RUNTIME_DIR:-/tmp}"
 # уже заблокировано: второй экран не нужен
 flock -n "$run/arven-lock" true || exit 0
 ARVEN_LOCK_MARK="$run/arven-locked"
-export ARVEN_LOCK_MARK
-rm -f "$ARVEN_LOCK_MARK"
-ARVEN_LOCK_PREVIEW=0 setsid -f flock -n "$run/arven-lock" quickshell -p "$dir/lock" >"$run/arven-lock.log" 2>&1
+ARVEN_LOCK_DONE="$run/arven-unlocked"
+export ARVEN_LOCK_MARK ARVEN_LOCK_DONE
+rm -f "$ARVEN_LOCK_MARK" "$ARVEN_LOCK_DONE"
+# сторож: если наш экран закрыл сессию и умер, не приняв пароль, поверх встаёт swaylock
+guard='quickshell -p "$1"
+if [ -e "$ARVEN_LOCK_MARK" ] && [ ! -e "$ARVEN_LOCK_DONE" ]; then
+    echo "arven-lock упал, запускаю swaylock"
+    exec swaylock -c 1E222A
+fi'
+ARVEN_LOCK_PREVIEW=0 setsid -f flock -n "$run/arven-lock" sh -c "$guard" sh "$dir/lock" >"$run/arven-lock.log" 2>&1
 
 tries=0
 while [ "$tries" -lt 50 ]; do

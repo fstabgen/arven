@@ -34,10 +34,9 @@ ShellRoot {
 
     Component.onCompleted: Quickshell.watchFiles = false
 
+    // настройки PAM берём системные («login»), как при обычном входе
     PamContext {
         id: pam
-        configDirectory: "pam"
-        config: "password.conf"
         onPamMessage: {
             if (!responseRequired) return
             respond(root.secret)
@@ -47,10 +46,22 @@ ShellRoot {
             if (result === PamResult.Success) {
                 root.checking = false
                 root.opened = true
+                // сторожу: вышли по паролю, поднимать запасной замок не надо
+                if (!root.preview) Quickshell.execDetached(["touch", Quickshell.env("ARVEN_LOCK_DONE")])
                 leave.restart()
             } else {
                 root.fail("не тот пароль · проверьте раскладку")
             }
+        }
+    }
+
+    // проверка не должна висеть вечно: тогда ввод так и остался бы закрытым
+    Timer {
+        interval: 15000
+        running: root.checking
+        onTriggered: {
+            pam.abort()
+            root.fail("проверка не ответила, попробуйте ещё раз")
         }
     }
 
