@@ -154,17 +154,22 @@ if ((${#missing[@]})); then
     echo "Не хватает: ${missing[*]}"
     reboot=1
     step 15 55
+    # pacman -Sy без -u не делаем: это частичное обновление, после него система может сломаться
+    stale="Пакеты не поставились. Если они не скачались (404), сначала обнови систему: sudo pacman -Syu"
     if [[ $mode == --gui ]]; then
         # код 3: окну нужен пароль, чтобы доставить пакеты
         IFS= read -r password || exit 3
         [[ -n $password ]] || exit 3
-        printf '%s\n' "$password" | sudo -S -k -p '' pacman -S --noconfirm --needed "${missing[@]}"
+        printf '%s\n' "$password" | sudo -S -k -p '' pacman -S --noconfirm --needed "${missing[@]}" || {
+            echo "$stale" >&2
+            exit 1
+        }
         if [[ " ${missing[*]} " == *" power-profiles-daemon "* ]]; then
             printf '%s\n' "$password" | sudo -S -k -p '' systemctl enable --now power-profiles-daemon || true
         fi
         unset password
     else
-        sudo pacman -S "${missing[@]}"
+        sudo pacman -S "${missing[@]}" || { echo "$stale" >&2; exit 1; }
         if [[ " ${missing[*]} " == *" power-profiles-daemon "* ]]; then
             sudo systemctl enable --now power-profiles-daemon || true
         fi

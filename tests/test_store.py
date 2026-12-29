@@ -1,5 +1,6 @@
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,13 @@ import runpy, sys
 store = runpy.run_path(%r)
 sys.exit(store["gui"](None, [sys.executable, sys.argv[1]], 0.3))
 """
+
+
+class Questions(unittest.TestCase):
+    def test_bare_yay_arrow_is_a_question(self):
+        store = runpy.run_path(str(ROOT / "bin" / "arven-store"))
+        self.assertEqual(store["question"]("==> "), "text")
+        self.assertIsNone(store["question"]("==> Making package: foo"))
 
 
 class Gui(unittest.TestCase):

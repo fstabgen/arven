@@ -58,6 +58,12 @@ Item {
         installer.write(text + "\n")
     }
 
+    // прервать можно и без вопроса: если программа чего-то ждёт молча, это единственный выход
+    function cancel() {
+        askKind = ""
+        installer.write("\x03\n")
+    }
+
     function receive(line) {
         let message
         try { message = JSON.parse(line) } catch (error) { return }
@@ -270,6 +276,12 @@ Item {
             }
         }
         Item { Layout.fillHeight: true; visible: !(card.mine && (store.installing || store.result !== "")) }
+        ArButton {
+            visible: card.mine && store.installing && store.askKind === ""
+            Layout.alignment: Qt.AlignRight
+            text: "Отменить установку"
+            onClicked: store.cancel()
+        }
 
         // вопрос от sudo, pacman или yay
         Rectangle {

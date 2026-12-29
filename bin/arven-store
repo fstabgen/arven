@@ -72,6 +72,12 @@ def aur_helper():
     return name
 
 
+# меню «очистить кэш / показать diff / править PKGBUILD» отвечаем заранее: ничего не трогать.
+# сам PKGBUILD можно открыть кнопкой в карточке
+AUR_QUIET = {"yay": ["--answerclean", "None", "--answerdiff", "None", "--answeredit", "None"],
+             "paru": ["--skipreview"]}
+
+
 def install(soft):
     if soft.source == "pacman":
         if soft.name == "Steam" and "multilib" not in lines("pacman-conf", "--repo-list"):
@@ -83,7 +89,8 @@ def install(soft):
         run("sudo", "pacman", "-S", "--needed", *soft.packages)
     elif soft.source == "aur":
         print("пакет из AUR: его собрали не в Arch. перед сборкой загляните в PKGBUILD.")
-        run(aur_helper(), "-S", "--needed", *soft.packages)
+        helper = aur_helper()
+        run(helper, "-S", "--needed", *AUR_QUIET[helper], *soft.packages)
     elif soft.source == "flatpak":
         if not shutil.which("flatpak"):
             run("sudo", "pacman", "-S", "--needed", "flatpak")
@@ -141,7 +148,8 @@ def question(text):
         return "password"
     if YESNO.search(text):
         return "yesno"
-    if text.endswith((":", "?")) or text.startswith("==>") and text.endswith("]"):
+    # yay ждёт ответа на строке из одной стрелки, варианты он напечатал выше
+    if text == "==>" or text.endswith((":", "?")) or text.startswith("==>") and text.endswith("]"):
         return "text"
     return None
 
