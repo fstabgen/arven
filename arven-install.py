@@ -39,6 +39,7 @@ NOTE = "пробный режим"
 LOG = os.path.join(os.path.dirname(PLAN), "install.log")
 TIP_SECONDS = 10
 ANSWERS = os.path.join(os.path.dirname(PLAN), "answers.json")
+SWITCH = os.path.join(os.path.dirname(PLAN), "switch.json")
 
 
 def short(path):
@@ -68,7 +69,7 @@ class App(get.UI):
         self.timezone = None
         self.desktop, self.wm = "Arven Desktop", None
         self.kind, self.pick = 0, 0
-        self.switch = None              # скачанный установщик из main, на который надо перейти
+        self.switch = None              # скачанный установщик другой ветки, на который надо перейти
 
     # ─────────────────────────── общее ───────────────────────────
     def screen(self, page, hint, width=100, height=30):
@@ -630,6 +631,10 @@ class App(get.UI):
                              "passwords": self.passwords, "desktop": self.desktop, "wm": self.wm,
                              "aur": self.aur, "software": self.chosen})
         lines = self.report(loader)
+        branch = inst.branch(HERE)
+        branch = branch if branch in ("stable", "main") else None
+        if branch:
+            lines.insert(0, ("версия Arven: %s (b — сменить)" % branch, get.WHITE))
         os.makedirs(os.path.dirname(PLAN), exist_ok=True)
         with open(PLAN, "w", encoding="utf-8") as file:
             # пароли в план не попадают
@@ -640,7 +645,8 @@ class App(get.UI):
 
         def draw():
             action = "установить" if self.real else "репетиция установки"
-            g, x, y, width, height = self.screen("review", "↑↓ прокрутка · Enter %s · Esc назад" % action)
+            g, x, y, width, height = self.screen("review", "↑↓ прокрутка · Enter %s · %sEsc назад"
+                                                 % (action, "b сменить ветку · " if branch else ""))
             wrapped = [(piece, fg) for text, fg in lines for piece in wrap(text, width)]
             state["max"] = max(0, len(wrapped) - height)
             for row, (text, fg) in enumerate(wrapped[state["top"]:state["top"] + height], y):
@@ -654,6 +660,10 @@ class App(get.UI):
                 return "back"
             elif key == "enter":
                 return "next"
+            elif branch and key in ("b", "B", "и", "И"):
+                if self.switch_version():
+                    return "quit"
+                self.title = "проверка плана"
 
     # ────────────────────────── установка ──────────────────────────
     def confirm(self):
@@ -835,52 +845,58 @@ class App(get.UI):
                 g.put(right, y + 7, "Enter —", get.DIM)
                 g.put(right, y + 8, "заново", get.DIM)
 
-    def restore(self):
-        """предлагает ответы прошлой попытки. True — взяли их."""
+    def restore(self, ask=True):
+        """предлагает ответы прошлой попытки (ask=False — берёт молча). True — взяли их."""
         saved = cache.load(ANSWERS)
         if not saved:
             return False
         self.title = "прошлая установка"
         text = "использовать данные прошлой установки? пользователь %s, %s, программ: %d. диски выбираются заново." % (
             saved["user"], saved["desktop"], len(saved["software"]))
-        if self.menu("restore", text, ["да, использовать", "нет, ввести заново"], esc=True) != 0:
+        if ask and self.menu("restore", text, ["да, использовать", "нет, ввести заново"], esc=True) != 0:
             return False
         for key in ("user", "host", "timezone", "passwords", "desktop", "wm", "aur"):
             setattr(self, key, saved[key])
         self.chosen, self.touched = saved["software"], True
         return True
 
-    def choose_version(self):
-        """стабильную версию можно сменить на main. True — скачана main, нужен перезапуск."""
-        if inst.branch(HERE) != "stable":
+    def switch_version(self):
+        """клавиша b на итогах: stable ⇄ main. True — другая версия скачана, нужен перезапуск."""
+        current = inst.branch(HERE)
+        if current not in ("stable", "main"):
             return False
+        other = "main" if current == "stable" else "stable"
+        if other == "main":
+            title, text, yes = "внимание: ветка main", (
+                "в main попадают непроверенные правки: система может не запуститься или сломаться. "
+                "код из этой ветки выполняется от root. ставьте, только если тестируете Arven "
+                "и на диске нет ничего ценного."), "да, ставить из main"
+        else:
+            title, text, yes = "версия Arven", "вернуться на проверенную ветку stable?", "да, ставить из stable"
         error = ""
         while True:
-            self.title = "версия Arven"
-            if self.menu("version", "какую версию ставить?",
-                         ["stable — проверенная (советуем)", "main — свежие непроверенные правки"], error) == 0:
+            self.title = title
+            if self.menu("warning", text, ["нет, остаться на " + current, yes], error, esc=True) != 1:
                 return False
-            self.title = "внимание: ветка main"
-            if self.menu("warning", "в main попадают непроверенные правки: система может не запуститься или "
-                         "сломаться. код из этой ветки выполняется от root. ставьте, только если тестируете "
-                         "Arven и на диске нет ничего ценного.",
-                         ["нет, остаться на stable", "да, ставить из main"]) == 0:
-                return False
-            target = os.path.join(get.CACHE, "repo-main")
-            if self.wait("download", "скачиваю main", download, "main", target):
+            target = os.path.join(get.CACHE, "repo-" + other)
+            if self.wait("download", "скачиваю " + other, download, other, target):
+                cache.keep_disks(SWITCH, self.disks, self.before)
                 self.switch = target
                 return True
-            error = "не удалось скачать main. проверьте интернет."
+            error = "не удалось скачать %s. проверьте интернет." % other
 
     def run(self):
-        if self.choose_version():
-            return
-        restored = self.restore()
+        switched = os.environ.pop("ARVEN_SWITCHED", None) is not None
+        restored = self.restore(ask=not switched)
         screens = (self.users_screen, self.timezone_screen, self.disks_screen, self.desktop_screen,
                    self.software_screen, self.aur_screen, self.review_screen,
                    self.install_screen)
         disks, review = screens.index(self.disks_screen), screens.index(self.review_screen)
         step = disks if restored else 0
+        if switched and restored:           # после смены ветки возвращаемся прямо на итоги
+            kept = cache.kept_disks(SWITCH, self.before)
+            if kept:
+                self.disks, step, restored = kept, review, False
         while step < len(screens):
             result = screens[step]()
             if result == "quit":
@@ -941,7 +957,8 @@ def main():
         app.close()
         if printk:
             console_messages(printk)
-    if app.switch:                  # тот же запуск, но уже установщиком из main
+    if app.switch:                  # тот же запуск, но уже установщиком другой ветки
+        os.environ["ARVEN_SWITCHED"] = "1"
         script = os.path.join(app.switch, "arven-install.py")
         os.execv(sys.executable, [sys.executable, script] + sys.argv[1:])
     if not app.written:
