@@ -67,10 +67,12 @@ ShellRoot {
         quiet: notifications.quiet
         onQuietRequested: notifications.quiet = !notifications.quiet
         onScreenshot: screenshot.open()
+        onClipboard: clipboard.toggle()
         onSession: name => curtain.run(name)
     }
 
     Curtain { id: curtain; shell: app }
+    Clipboard { id: clipboard; shell: app }
     Notifications { id: notifications; shell: app }
     Osd { id: osd; shell: app }
 
@@ -101,6 +103,11 @@ ShellRoot {
         target: "launcher"
         function toggle(): void { launcher.toggle() }
         function terminal(): void { launcher.terminalKey() }
+    }
+
+    IpcHandler {
+        target: "clipboard"
+        function toggle(): void { clipboard.toggle() }
     }
 
     IpcHandler {

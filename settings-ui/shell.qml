@@ -21,6 +21,7 @@ ShellRoot {
     property bool loaded: false
     property int page: 0
     property string status: ""
+    property bool locked: false     // страница ждёт подтверждения
 
     // Новая настройка = одна строка здесь.
     readonly property var pages: [
@@ -51,6 +52,8 @@ ShellRoot {
             { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" },
             { path: "launcher.tiles", label: "Плитки", type: "tiles" }
         ] },
+        { title: "Экраны", page: "Displays.qml", fields: [] },
+        { title: "Звук", page: "Sound.qml", fields: [] },
         { title: "Поведение", fields: [
             { path: "desktop.hide_empty", label: "Не показывать пустые столы в индикаторе", type: "bool" },
             { path: "desktop.switcher", label: "Индикатор столов вместо анимации переезда", type: "bool" },
@@ -61,9 +64,12 @@ ShellRoot {
             { path: "keyboard.layouts", label: "Раскладки", type: "layouts" },
             { path: "keyboard.switch", label: "Переключение раскладок", type: "switch" },
             { path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
-            { path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" }
+            { path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" },
+            { path: "clipboard.enabled", label: "История буфера обмена", type: "bool" },
+            { path: "clipboard.keep", label: "Помнить историю после выхода", type: "bool" }
         ] },
-        { title: "Сон", fields: [
+        { title: "Питание", fields: [
+            { path: "power", label: "Режим", type: "profile" },
             { path: "power.screen_off_min", label: "Гасить экран через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
             { path: "power.lock_min", label: "Блокировать через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
             { path: "power.sleep_min", label: "Усыплять через, мин (0 = никогда)", type: "int", from: 0, to: 480, step: 5 },
@@ -88,6 +94,7 @@ ShellRoot {
             { path: "keys.screenshot", label: "Скриншот области", type: "key" },
             { path: "keys.screenshot_full", label: "Скриншот экрана", type: "key" },
             { path: "keys.server", label: "Серверный режим", type: "key" },
+            { path: "keys.clipboard", label: "История буфера", type: "key" },
             { path: "keys.close", label: "Закрыть окно", type: "key" },
             { path: "keys.fullscreen", label: "Во весь экран", type: "key" },
             { path: "keys.minimize", label: "Свернуть", type: "key" }
@@ -179,6 +186,7 @@ ShellRoot {
                             required property int index
                             text: modelData.title
                             active: app.page === index
+                            enabled: !app.locked
                             implicitHeight: 40
                             Layout.fillWidth: true
                             onClicked: app.page = index
@@ -255,7 +263,7 @@ ShellRoot {
                                         Layout.fillWidth: row.tall
                                         Layout.preferredWidth: row.tall ? -1 : (field.type ? implicitWidth : 280)
                                         Layout.alignment: Qt.AlignRight
-                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField })[field.type] || textField
+                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField, profile: profileField })[field.type] || textField
                                     }
                                 }
                             }
@@ -268,6 +276,7 @@ ShellRoot {
                     active: !!app.pages[app.page].page
                     visible: active
                     source: active ? "pages/" + app.pages[app.page].page : ""
+                    onLoaded: if (item.hasOwnProperty("app")) item.app = app
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                 }
@@ -294,6 +303,10 @@ ShellRoot {
     }
 
     Component {
+        id: profileField
+        ArProfiles {}
+    }
+    Component {
         id: tilesField
         ArChips {
             // у каждой плитки свой ключ: тип и то, что она открывает
@@ -303,7 +316,8 @@ ShellRoot {
             Component.onCompleted: {
                 const titles = { clock: "Часы", weather: "Погода", system: "Система", calendar: "Календарь",
                     matrix: "Матрица", server: "Серверный режим", wifi: "Wi-Fi", bluetooth: "Bluetooth",
-                    disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка", awake: "Кофе" }
+                    disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка", awake: "Кофе",
+                    night: "Ночной свет", profile: "Режим питания" }
                 const all = {}, shown = []
                 for (const type in titles) { all[type + ":"] = titles[type]; store[type + ":"] = { type: type } }
                 for (const tile of app.read(field.path)) {

@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Ночной свет по настройкам раздела night. Повторный запуск заменяет прошлый."""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def minutes(text):
+    hours, mins = text.split(":")
+    return int(hours) * 60 + int(mins)
+
+
+def wanted(night, now):
+    """нужен ли тёплый свет в эту минуту суток."""
+    if night["mode"] != "schedule":
+        return night["mode"] == "on"
+    start, end = minutes(night["from"]), minutes(night["to"])
+    return start <= now < end if start <= end else now >= start or now < end
+
+
+def main():
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "arven" / "settings.json"
+    night = json.loads(config.read_text(encoding="utf-8"))["night"]
+    pidfile = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "arven-night.pid"
+    try:
+        old = int(pidfile.read_text())
+        # номер мог достаться чужой программе
+        if b"arven-night" in Path(f"/proc/{old}/cmdline").read_bytes():
+            os.kill(old, signal.SIGTERM)
+            time.sleep(0.2)
+    except (OSError, ValueError):
+        pass
+    if night["mode"] == "off":
+        return
+    pidfile.write_text(str(os.getpid()))
+    child = None
+
+    def stop(*_):
+        if child and child.poll() is None:
+            child.terminate()
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    while True:
+        clock = time.localtime()
+        on = wanted(night, clock.tm_hour * 60 + clock.tm_min)
+        if on and (child is None or child.poll() is not None):
+            # пока gammastep работает, цвет держится; завершился — вернулся обычный
+            child = subprocess.Popen(["gammastep", "-m", "wayland", "-O", str(int(night["temperature"]))])
+        elif not on and child and child.poll() is None:
+            child.terminate()
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

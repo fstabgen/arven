@@ -45,4 +45,19 @@ assert.strictEqual(T.drop(tiles, 0, 3.5, 6, 4)[3].type, "clock")
 assert.deepStrictEqual(T.drop(tiles, 0, 0.5, 0.5, 4), tiles)
 assert.strictEqual(T.remove(tiles, 0).length, 3)
 assert.strictEqual(tiles.length, 4)
+const screensSrc = fs.readFileSync(path.join(__dirname, "../settings-ui/pages/Displays.js"), "utf8").replace(/^\.pragma library/m, "")
+const M = new Function(screensSrc + "; return { parse, size, resolutions, rates, snap, store }")()
+const mode = (width, height, refresh, current) => ({ width, height, refresh, current })
+const found = M.parse(JSON.stringify([
+    { name: "eDP-1", enabled: true, scale: 1.25, position: { x: 0, y: 0 }, modes: [mode(1920, 1080, 60.01, true), mode(1280, 720, 60)] },
+    { name: "HDMI-A-1", enabled: true, position: { x: 1536, y: 0 }, modes: [mode(2560, 1440, 144, true), mode(2560, 1440, 59.95)] }]))
+assert.deepStrictEqual(M.size(found[0]), { w: 1536, h: 864 })
+assert.deepStrictEqual(M.resolutions(found[0]), ["1920x1080", "1280x720"])
+assert.deepStrictEqual(M.rates(found[1], 2560, 1440), [144, 59.95])
+// брошенный левее встаёт вплотную слева и ровняется по верху, внахлёст не остаётся
+assert.deepStrictEqual(M.snap(found, 1, -2400, 40), { x: -2560, y: 0 })
+assert.deepStrictEqual(M.snap(found, 1, 100, 900), { x: 0, y: 864 })
+found[1].x = -2560
+assert.deepStrictEqual(M.store(found, [{ name: "DP-9", mode: "off" }]).map(s => [s.name, s.mode, s.x]),
+    [["DP-9", "off", undefined], ["eDP-1", "1920x1080@60010", 2560], ["HDMI-A-1", "2560x1440@144000", 0]])
 console.log("all ok")

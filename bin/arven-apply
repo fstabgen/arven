@@ -8,6 +8,7 @@ import configparser
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -33,6 +34,37 @@ def color(value):
     return "\\" + text
 
 
+def displays(items):
+    """секции [output:ИМЯ]. без записи Wayfire сам выбирает режим и место."""
+    sections = {}
+    for item in items:
+        name, mode = item["name"], item["mode"]
+        if not re.fullmatch(r"[A-Za-z0-9-]+", name):
+            raise ValueError(f"неверное имя экрана: {name!r}")
+        if mode != "off" and not re.fullmatch(r"\d+x\d+(@\d+)?", mode):
+            raise ValueError(f"неверный режим экрана: {mode!r}")
+        section = sections[f"output:{name}"] = {"mode": mode}
+        if mode == "off":
+            continue
+        scale, transform = float(item.get("scale", 1)), item.get("transform", "normal")
+        if not 0.5 <= scale <= 3:
+            raise ValueError("масштаб экрана: от 0.5 до 3")
+        if transform not in ("normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"):
+            raise ValueError(f"неверный поворот экрана: {transform!r}")
+        section.update(position=f"{int(item.get('x', 0))},{int(item.get('y', 0))}", scale=scale, transform=transform)
+    return sections
+
+
+def check_night(night):
+    if night["mode"] not in ("off", "on", "schedule"):
+        raise ValueError("night.mode: off, on или schedule")
+    if not 1000 <= int(night["temperature"]) <= 6500:
+        raise ValueError("night.temperature: от 1000 до 6500")
+    for key in ("from", "to"):
+        if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", night[key]):
+            raise ValueError(f"night.{key}: время вида 21:00")
+
+
 def build(s):
     win, desk, keys, apps = s["windows"], s["desktop"], s["keys"], s["apps"]
     count = int(desk["workspaces"])
@@ -53,6 +85,7 @@ def build(s):
     if s["panel"]["mode"] not in ("solid", "center", "islands", "dock"):
         sys.exit("panel.mode: solid, center, islands или dock")
     check_tiles(s["launcher"]["tiles"])
+    check_night(s["night"])
     height = int(win["title_height"])
     decorator = "pixdecor" if win["rounded"] and pixdecor_ready() else "decoration"
     plugins[plugins.index("decoration")] = decorator
@@ -170,6 +203,8 @@ def build(s):
     shot = shlex.quote(str(ROOT / "bin" / "arven-shot"))
     fixed["shot_area"] = ("binding", one_line(keys["screenshot"]), one_line(shot))
     fixed["shot_full"] = ("binding", one_line(keys["screenshot_full"]), one_line(shot + " full"))
+    fixed["clipboard"] = ("binding", one_line(keys["clipboard"]),
+                          one_line("quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call clipboard toggle"))
     fixed["server"] = ("binding", one_line(keys["server"]),
                        one_line(shlex.quote(str(ROOT / "bin" / "arven-server"))))
     for name, (prefix, key, cmd) in fixed.items():
@@ -188,10 +223,13 @@ def build(s):
                       ("shell", "quickshell -p " + shlex.quote(str(ROOT / "shell")))):
         auto[name] = one_line(run + " >" + shlex.quote(str(logs / (name + ".log"))) + " 2>&1")
     auto["idle"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-idle")))
+    auto["night"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-night")))
+    auto["clipboard"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-clipboard")) + " login")
     for i, cmd in enumerate(s["autostart"]):
         auto[f"user_{i}"] = one_line(cmd)
     sections["autostart"] = auto
 
+    sections.update(displays(s["displays"]))
     out = ["# Создано arven-apply. Правьте settings.json, а не этот файл."]
     for title, options in sections.items():
         out.append(f"\n[{title}]")
@@ -209,7 +247,7 @@ org.freedesktop.impl.portal.Screenshot=wlr
 def check_tiles(tiles):
     needed = {"clock": (), "weather": (), "app": ("id",), "folder": ("path",), "group": ("name", "items"),
               **dict.fromkeys(("system", "matrix", "calendar", "server", "wifi", "bluetooth",
-                               "disk", "battery", "screenshot", "lock", "awake"), ())}
+                               "disk", "battery", "screenshot", "lock", "awake", "night", "profile"), ())}
     for tile in tiles:
         if tile["type"] not in needed or any(key not in tile for key in needed[tile["type"]]):
             raise ValueError(f"неверная плитка: {tile}")
@@ -336,6 +374,10 @@ def main():
         sys.exit(f"Ошибка в настройках: {error}")
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "arven"
     state.mkdir(parents=True, exist_ok=True)
+    try:
+        before = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        before = {}
     write(path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
     write(CONFIG / "wayfire.ini", text)
     portals = CONFIG.parent / "xdg-desktop-portal"
@@ -346,8 +388,12 @@ def main():
     apps_menu()
     # внутри сессии новые значения сна применяются сразу
     if save and os.environ.get("WAYLAND_DISPLAY"):
-        subprocess.Popen([str(ROOT / "bin" / "arven-idle")], start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # ночной свет и буфер перезапускаем только при их изменении, иначе экран мигает
+        helpers = ["arven-idle"] + [f"arven-{name}" for name in ("night", "clipboard")
+                                    if before.get(name) != settings[name]]
+        for helper in helpers:
+            subprocess.Popen([str(ROOT / "bin" / helper)], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"конфиг: {CONFIG / 'wayfire.ini'}")
 
 

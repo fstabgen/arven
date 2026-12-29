@@ -45,3 +45,7 @@ papirus-icon-theme
 libnotify
 nano
 pciutils
+wlr-randr
+cliphist
+gammastep
+power-profiles-daemon

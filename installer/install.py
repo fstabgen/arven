@@ -417,7 +417,7 @@ class Install:
                        images, uuid, " rootflags=subvol=@" if self.p.rollback else "", CONSOLE_COLORS))
 
     def services(self):
-        extra = ["bluetooth"] if self.p.desktop == "Arven Desktop" else []
+        extra = ["bluetooth", "power-profiles-daemon"] if self.p.desktop == "Arven Desktop" else []
         for name in ["NetworkManager", "systemd-timesyncd", "fstrim.timer", self.item.login] + extra:
             self.chroot("systemctl", "enable", name)
         if self.item.login != "greetd":

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.UPower
 import Quickshell.Widgets
 import "ui"
 import "ui/Style.js" as Style
@@ -24,7 +25,9 @@ Item {
     implicitWidth: columns * step - gap
 
     readonly property var widgets: ["system", "matrix", "calendar", "server", "wifi", "bluetooth",
-                                    "disk", "battery", "screenshot", "lock", "awake"]
+                                    "disk", "battery", "screenshot", "lock", "awake", "night", "profile"]
+    // то, что известно без arven-server
+    readonly property var extra: ({ night: shell.settings.night.mode, profile: PowerProfiles.profile })
     property var stats: ({ battery: null, temp: null })
     function has(type) { return tiles.some(tile => tile.type === type) }
 
@@ -52,7 +55,14 @@ Item {
         else if (tile.type === "folder") service.openFolder(tile.path)
         else if (tile.type === "wifi") Quickshell.execDetached(["nmcli", "radio", "wifi", stats.wifi_on ? "off" : "on"])
         else if (tile.type === "bluetooth") Quickshell.execDetached(["bluetoothctl", "power", stats.bt_on ? "off" : "on"])
-        else if (tile.type === "awake") {
+        else if (tile.type === "night") {
+            const modes = ["off", "on", "schedule"]
+            shell.save(settings => settings.night.mode = modes[(modes.indexOf(settings.night.mode) + 1) % 3])
+        } else if (tile.type === "profile") {
+            const list = [PowerProfile.PowerSaver, PowerProfile.Balanced]
+            if (PowerProfiles.hasPerformanceProfile) list.push(PowerProfile.Performance)
+            PowerProfiles.profile = list[(list.indexOf(PowerProfiles.profile) + 1) % list.length]
+        } else if (tile.type === "awake") {
             Quickshell.execDetached([shell.root + "/bin/arven-idle", "awake"])
             stats = Object.assign({}, stats, { awake: !stats.awake })
         } else if (tile.type === "server") {
@@ -191,7 +201,7 @@ Item {
         id: widgetTile
         Widget {
             kind: tileData.type
-            stats: root.stats
+            stats: Object.assign({}, root.stats, root.extra)
             running: root.service.active
         }
     }

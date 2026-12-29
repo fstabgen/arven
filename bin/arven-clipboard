@@ -1,0 +1,16 @@
+#!/bin/sh
+# История буфера обмена: cliphist запоминает всё, что копируется.
+#   arven-clipboard        перезапустить по настройкам
+#   arven-clipboard login  то же в начале сеанса: без clipboard.keep история стирается
+config="${XDG_CONFIG_HOME:-$HOME/.config}/arven/settings.json"
+read -r enabled keep <<END
+$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["clipboard"]; print(int(c["enabled"]), int(c["keep"]))' "$config")
+END
+
+pkill -u "$(id -u)" -f '^wl-paste --watch cliphist' 2>/dev/null
+# выключенная история не должна лежать на диске
+if [ "$enabled" != 1 ] || { [ "$1" = login ] && [ "$keep" != 1 ]; }; then
+    cliphist wipe 2>/dev/null
+fi
+[ "$enabled" = 1 ] || exit 0
+exec wl-paste --watch cliphist store

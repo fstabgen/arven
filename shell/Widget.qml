@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Services.UPower
 import "ui/Style.js" as Style
 
 // Содержимое плиток-виджетов. Только показывает: нажатия обрабатывает LauncherTiles.
@@ -123,7 +124,10 @@ Item {
             battery: [root.percent(root.stats.battery), root.stats.battery === null ? "нет батареи" : "батарея"],
             screenshot: ["⛶", "скриншот"],
             lock: ["✱✱✱", "замок"],
-            awake: ["☕", root.stats.awake ? "не сплю" : "не засыпать"]
+            awake: ["☕", root.stats.awake ? "не сплю" : "не засыпать"],
+            night: ["☾", ({ on: "ночной свет", schedule: "свет по часам" })[root.stats.night] || "свет выкл."],
+            profile: root.stats.profile === PowerProfile.PowerSaver ? ["▁", "тихий"]
+                   : root.stats.profile === PowerProfile.Performance ? ["▇", "быстрый"] : ["▄", "обычный"]
         })[root.kind]
         visible: look !== undefined
         Text {
@@ -132,7 +136,7 @@ Item {
             text: parent.look ? parent.look[0] : ""
             // выключенный кофе бледный
             color: Style.accent
-            opacity: root.kind === "awake" && !root.stats.awake ? 0.4 : 1
+            opacity: (root.kind === "awake" && !root.stats.awake) || (root.kind === "night" && root.stats.night === "off") ? 0.4 : 1
             font.pixelSize: 22
         }
         Text {

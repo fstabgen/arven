@@ -59,7 +59,19 @@
     "settings": "<super> KEY_I",
     "screenshot": "KEY_SYSRQ | <super> <shift> KEY_S",
     "server": "<super> KEY_DELETE",
+    "clipboard": "<super> KEY_V",
     "screenshot_full": "<super> KEY_SYSRQ | <super> <shift> KEY_A"
+  },
+  "displays": [],
+  "night": {
+    "mode": "off",
+    "temperature": 4000,
+    "from": "21:00",
+    "to": "07:00"
+  },
+  "clipboard": {
+    "enabled": true,
+    "keep": false
   },
   "autostart": [],
   "panel": {

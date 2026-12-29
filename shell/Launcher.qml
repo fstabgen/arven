@@ -24,6 +24,7 @@ Scope {
     property bool quiet: false
     signal quietRequested()
     signal screenshot()
+    signal clipboard()
     signal session(string name)
 
     function toggle() { commandMode = false; active = !active }
@@ -89,6 +90,7 @@ Scope {
     readonly property var builtins: [
         { name: "settings", hint: "настройки", run: () => Quickshell.execDetached(["quickshell", "-p", shell.root + "/settings-ui"]) },
         { name: "screenshot", hint: "снимок области", run: () => hub.screenshot() },
+        { name: "clipboard", hint: "история буфера", run: () => hub.clipboard() },
         { name: "terminal", hint: "открыть терминал", run: () => Quickshell.execDetached(["sh", "-c", shell.settings.apps.terminal]) },
         { name: "panel solid", hint: "сплошная панель", run: () => shell.save(s => s.panel.mode = "solid") },
         { name: "panel center", hint: "логотип и док по центру", run: () => shell.save(s => s.panel.mode = "center") },

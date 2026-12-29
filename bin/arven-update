@@ -146,9 +146,15 @@ if ((${#missing[@]})); then
         IFS= read -r password || exit 3
         [[ -n $password ]] || exit 3
         printf '%s\n' "$password" | sudo -S -k -p '' pacman -S --noconfirm --needed "${missing[@]}"
+        if [[ " ${missing[*]} " == *" power-profiles-daemon "* ]]; then
+            printf '%s\n' "$password" | sudo -S -k -p '' systemctl enable --now power-profiles-daemon || true
+        fi
         unset password
     else
         sudo pacman -S "${missing[@]}"
+        if [[ " ${missing[*]} " == *" power-profiles-daemon "* ]]; then
+            sudo systemctl enable --now power-profiles-daemon || true
+        fi
     fi
 fi
 
