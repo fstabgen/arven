@@ -25,7 +25,7 @@ Row {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: width / 2
                 color: slot.open || area.containsMouse ? Style.hover : "transparent"
                 Image {
                     anchors.centerIn: parent

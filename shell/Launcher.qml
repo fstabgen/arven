@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -213,13 +214,15 @@ Scope {
                 height: Math.min(640, parent.height - window.clear - 15)
                 x: window.side === "left" ? 8 : window.side === "right" ? parent.width - width - 8 : (parent.width - width) / 2
                 y: window.fromTop ? window.clear : parent.height - height - window.clear
-                radius: 20
+                radius: 28
                 color: Style.bg
                 border.width: 1
                 border.color: Style.line
                 property real appear: 0
                 opacity: appear
                 transform: Translate { y: (1 - box.appear) * (window.fromTop ? -18 : 18) }
+                scale: 0.94 + 0.06 * appear
+                transformOrigin: window.fromTop ? Item.Top : Item.Bottom
                 Component.onCompleted: rise.start()
                 NumberAnimation { id: rise; target: box; property: "appear"; to: 1; duration: hub.speed; easing.type: Easing.OutCubic }
                 MouseArea { anchors.fill: parent; onClicked: session.asking = "" }
@@ -228,7 +231,7 @@ Scope {
                 Item {
                     id: header
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-                    height: 44
+                    height: 48
                     Image {
                         x: 4
                         anchors.verticalCenter: parent.verticalCenter
@@ -251,7 +254,13 @@ Scope {
                         anchors.right: parent.right
                         width: apps.width
                         height: parent.height
-                        leftPadding: hub.commandMode ? 30 : 12
+                        leftPadding: hub.commandMode ? 38 : 20
+                        background: Rectangle {
+                            radius: height / 2
+                            color: Style.card
+                            border.width: input.activeFocus ? 2 : 0
+                            border.color: Style.accent
+                        }
                         placeholderText: hub.commandMode ? "команда…" : "Найти программу…"
                         font.pixelSize: 15
                         font.family: hub.commandMode ? "JetBrains Mono" : Qt.application.font.family
@@ -275,7 +284,7 @@ Scope {
                             if (event.key === Qt.Key_Backspace && text === "" && hub.commandMode) hub.commandMode = false
                         }
                         Text {
-                            x: 12
+                            x: 20
                             anchors.verticalCenter: parent.verticalCenter
                             visible: hub.commandMode
                             text: ">"
@@ -315,12 +324,11 @@ Scope {
 
                     ListView {
                         id: list
-                        anchors.fill: parent
+                        anchors { fill: parent; bottomMargin: 64 }
                         clip: true
-                        spacing: 2
+                        spacing: 4
                         model: window.rows
                         highlightMoveDuration: 0
-                        footer: Item { width: 1; height: 56 }   // чтобы последние строки выезжали из-под панели
                         Component.onCompleted: currentIndex = window.firstRow()
                         onModelChanged: currentIndex = window.firstRow()
                         delegate: Rectangle {
@@ -329,19 +337,20 @@ Scope {
                             required property int index
                             readonly property bool head: modelData.kind === "head"
                             width: ListView.view.width
-                            height: head ? 28 : 42
-                            radius: Style.radius
-                            color: !head && ListView.isCurrentItem ? Style.card : "transparent"
+                            height: head ? 30 : 48
+                            radius: height / 2
+                            color: !head && ListView.isCurrentItem ? Style.soft : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
                             IconImage {
-                                x: 10
+                                x: 14
                                 anchors.verticalCenter: parent.verticalCenter
-                                implicitSize: 24
+                                implicitSize: 28
                                 visible: row.modelData.kind === "app"
                                 source: visible ? Quickshell.iconPath(row.modelData.entry.icon, "application-x-executable") : ""
                             }
                             Text {
-                                x: row.modelData.kind === "app" ? 44 : 10
-                                width: parent.width - x - 10
+                                x: row.modelData.kind === "app" ? 54 : 16
+                                width: parent.width - x - 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.modelData.label + (row.modelData.hint ? "  <font color='" + Style.muted + "'>— " + row.modelData.hint.replace(/</g, "&lt;") + "</font>" : "")
                                 textFormat: row.modelData.hint ? Text.StyledText : Text.PlainText
@@ -371,8 +380,8 @@ Scope {
                         property var entry: null
                         visible: entry !== null
                         anchors.fill: parent
-                        color: "#E61E222A"
-                        radius: 14
+                        color: Qt.alpha(Style.bg, 0.94)
+                        radius: 24
                         MouseArea { anchors.fill: parent; onClicked: pinMenu.entry = null }
                         Column {
                             anchors.centerIn: parent
@@ -406,24 +415,30 @@ Scope {
                     // ---------- нижняя панель поверх списка ----------
                     Rectangle {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                        height: 50
-                        radius: 14
-                        color: "#F2272C36"
+                        height: 56
+                        radius: 28
+                        color: Style.card
                         MouseArea { anchors.fill: parent; onClicked: session.asking = "" }
 
                         Rectangle {
                             x: 8
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 34
-                            height: 34
-                            radius: 10
+                            width: 40
+                            height: 40
+                            radius: gear.pressed ? 12 : 20
                             color: gear.containsMouse ? Style.hover : "transparent"
-                            Image {
+                            Shape {
                                 anchors.centerIn: parent
-                                width: 18
-                                height: 18
-                                sourceSize: Qt.size(36, 36)
-                                source: "file://" + hub.shell.root + "/assets/icons/settings.svg"
+                                width: 20
+                                height: 20
+                                preferredRendererType: Shape.CurveRenderer
+                                ShapePath {
+                                    strokeColor: Style.text
+                                    strokeWidth: 1.6
+                                    fillColor: "transparent"
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg { path: "M16.50 7.99 L18.87 8.48 L18.87 11.52 L16.50 12.01 L16.01 13.17 L17.35 15.20 L15.20 17.35 L13.17 16.01 L12.01 16.50 L11.52 18.87 L8.48 18.87 L7.99 16.50 L6.83 16.01 L4.80 17.35 L2.65 15.20 L3.99 13.17 L3.50 12.01 L1.13 11.52 L1.13 8.48 L3.50 7.99 L3.99 6.83 L2.65 4.80 L4.80 2.65 L6.83 3.99 L7.99 3.50 L8.48 1.13 L11.52 1.13 L12.01 3.50 L13.17 3.99 L15.20 2.65 L17.35 4.80 L16.01 6.83 Z M13 10 A3 3 0 1 1 7 10 A3 3 0 1 1 13 10 Z" }
+                                }
                             }
                             MouseArea {
                                 id: gear
@@ -436,7 +451,7 @@ Scope {
                         Rectangle {
                             id: arrow
                             visible: window.docked
-                            x: 46
+                            x: 52
                             anchors.verticalCenter: parent.verticalCenter
                             width: 34
                             height: 34

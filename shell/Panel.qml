@@ -295,31 +295,36 @@ PanelWindow {
         id: spaces
         // только занятые столы и текущий: точки, а активный — таблетка
         Row {
-            spacing: 6
             Repeater {
-                model: {
-                    const space = panel.space, list = []
-                    for (let i = 0; space && i < space.count; i++)
-                        if (i === space.current || space.windows.some(view => view.space === i)) list.push(i)
-                    return list
-                }
-                Rectangle {
-                    id: dot
-                    required property int modelData
-                    readonly property bool current: panel.space !== undefined && panel.space.current === modelData
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: current ? 28 : 10
-                    height: 10
-                    radius: 5
-                    color: current ? Style.accent : spaceArea.containsMouse ? Style.text : Style.muted
-                    Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                model: panel.space ? panel.space.count : 0
+                Item {
+                    id: slot
+                    required property int index
+                    readonly property bool current: panel.space !== undefined && panel.space.current === index
+                    readonly property bool shown: current || (panel.space !== undefined
+                                                             && panel.space.windows.some(view => view.space === index))
+                    width: shown ? dot.width + 6 : 0
+                    height: 16
+                    opacity: shown ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 220 } }
+                    Rectangle {
+                        id: dot
+                        anchors.centerIn: parent
+                        width: slot.current ? 28 : 10
+                        height: 10
+                        radius: 5
+                        color: slot.current ? Style.accent : spaceArea.containsMouse ? Style.text : Style.muted
+                        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: 260 } }
+                    }
                     MouseArea {
                         id: spaceArea
                         anchors.fill: parent
                         anchors.margins: -3
                         hoverEnabled: true
                         onClicked: Quickshell.execDetached([panel.shell.root + "/bin/arven-workspaces", "go",
-                                                            String(panel.space.id), String(dot.modelData)])
+                                                            String(panel.space.id), String(slot.index)])
                     }
                 }
             }
@@ -443,50 +448,46 @@ PanelWindow {
             readonly property bool present: device !== null && device.isLaptopBattery
             readonly property real level: present ? device.percentage : 0
             readonly property bool charging: present && device.state === UPowerDeviceState.Charging
-            readonly property bool full: present && (device.state === UPowerDeviceState.FullyCharged
-                                                     || (!UPower.onBattery && level >= 0.99))
+            readonly property bool full: present && !UPower.onBattery && level >= 0.99
             property real phase: 0
+            // край жидкости: волна высотой 12 точек
+            readonly property string liquid: {
+                let path = "M3 3"
+                for (let y = 3; y <= 15; y++) {
+                    const x = Math.max(3, Math.min(28, 3 + 25 * level + 1.5 * Math.sin(y / 2 + phase)))
+                    path += " L" + x.toFixed(2) + " " + y
+                }
+                return path + " L3 15 Z"
+            }
             visible: present
             implicitWidth: 36
             implicitHeight: panel.chip
-            onLevelChanged: picture.requestPaint()
-            onFullChanged: picture.requestPaint()
 
             Timer {
                 interval: 60
                 repeat: true
                 running: cell.present && !cell.full && panel.shell.settings.animations.enabled
-                onTriggered: { cell.phase += cell.charging ? -0.3 : 0.3; picture.requestPaint() }
+                onTriggered: cell.phase += cell.charging ? -0.3 : 0.3
             }
-            Canvas {
-                id: picture
+            Item {
                 anchors.centerIn: parent
                 width: 34
                 height: 18
-                onPaint: {
-                    const c = getContext("2d")
-                    c.reset()
-                    c.fillStyle = c.strokeStyle = Style.text
-                    c.lineWidth = 1.5
-                    c.beginPath()
-                    c.roundedRect(1, 1, 29, 16, 5, 5)
-                    c.stroke()
-                    c.fillRect(31.5, 6, 2.5, 6)
-                    if (cell.full) return
-                    c.beginPath()
-                    c.roundedRect(3, 3, 25, 12, 3, 3)
-                    c.clip()
-                    const edge = 3 + 25 * cell.level
-                    c.fillStyle = cell.level < 0.15 && !cell.charging ? Style.danger : Style.accent
-                    c.beginPath()
-                    c.moveTo(3, 3)
-                    for (let y = 3; y <= 15; y++) c.lineTo(edge + 1.5 * Math.sin(y / 2 + cell.phase), y)
-                    c.lineTo(3, 15)
-                    c.fill()
+                Rectangle {
+                    x: 0; y: 0; width: 31; height: 18; radius: 5
+                    color: "transparent"
+                    border.width: 2
+                    border.color: Style.text
                 }
-                Connections {
-                    target: Style
-                    function onAccentChanged() { picture.requestPaint() }
+                Rectangle { x: 32; y: 6; width: 2; height: 6; radius: 1; color: Style.text }
+                Shape {
+                    anchors.fill: parent
+                    visible: !cell.full
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillColor: cell.level < 0.15 && !cell.charging ? Style.danger : Style.accent
+                        PathSvg { path: cell.liquid }
+                    }
                 }
             }
         }
@@ -499,10 +500,18 @@ PanelWindow {
                 if (mouse.button === Qt.LeftButton)
                     Quickshell.execDetached(["quickshell", "-p", panel.shell.root + "/settings-ui"])
             }
-            Image {
+            Shape {
                 anchors.centerIn: parent
-                source: "file://" + panel.shell.root + "/assets/icons/settings.svg"
-                sourceSize: Qt.size(18, 18)
+                width: 20
+                height: 20
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: Style.text
+                    strokeWidth: 1.6
+                    fillColor: "transparent"
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: "M16.50 7.99 L18.87 8.48 L18.87 11.52 L16.50 12.01 L16.01 13.17 L17.35 15.20 L15.20 17.35 L13.17 16.01 L12.01 16.50 L11.52 18.87 L8.48 18.87 L7.99 16.50 L6.83 16.01 L4.80 17.35 L2.65 15.20 L3.99 13.17 L3.50 12.01 L1.13 11.52 L1.13 8.48 L3.50 7.99 L3.99 6.83 L2.65 4.80 L4.80 2.65 L6.83 3.99 L7.99 3.50 L8.48 1.13 L11.52 1.13 L12.01 3.50 L13.17 3.99 L15.20 2.65 L17.35 4.80 L16.01 6.83 Z M13 10 A3 3 0 1 1 7 10 A3 3 0 1 1 13 10 Z" }
+                }
             }
         }
     }

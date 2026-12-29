@@ -100,7 +100,7 @@ Item {
                     height: place ? place.h * root.step - root.gap : 0
                     z: dragging ? 2 : 0
                     scale: dragging ? 1.05 : 1
-                    radius: 14
+                    radius: 24
                     color: area.containsMouse || dragging ? Style.hover : Style.card
 
                     function settle() {
@@ -150,8 +150,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         visible: root.menuFor >= 0 || root.groupOpen >= 0
-        color: "#CC1E222A"
-        radius: 14
+        color: Qt.alpha(Style.bg, 0.9)
+        radius: 24
         MouseArea { anchors.fill: parent; onClicked: { root.menuFor = -1; root.groupOpen = -1 } }
 
         Column {
@@ -182,7 +182,7 @@ Item {
                     required property string modelData
                     width: root.cell
                     height: root.cell
-                    radius: 14
+                    radius: 24
                     color: memberArea.containsMouse ? Style.hover : Style.card
                     IconImage { anchors.centerIn: parent; implicitSize: 40; source: root.iconFor(member.modelData) }
                     MouseArea {

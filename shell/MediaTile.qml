@@ -17,7 +17,7 @@ Rectangle {
     property var bars: []
 
     implicitHeight: 112
-    radius: 14
+    radius: 24
     color: Style.card
     clip: true
 
