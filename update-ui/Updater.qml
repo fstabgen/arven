@@ -101,7 +101,9 @@ Item {
         action.done = done
         action.command = argv
         errorLines = []
-        log("$ " + argv.map(part => part.replace(/^.*\//, "") || "''").join(" "))
+        // у обёртки с sh в лог идёт только сама команда
+        const shown = argv[0] === "sh" ? argv.slice(4) : argv
+        log("$ " + shown.map(part => part.replace(/^.*\//, "") || "''").join(" "))
         action.running = true
     }
 
@@ -142,9 +144,9 @@ Item {
         begin()
         action.reboot = false
         run([root + "/bin/arven-update", "--gui"], password, code => {
-            if (code === 3) {
+            if (code === 3 || code === 4) {
                 filling = false
-                ask("Нужно доставить пакеты. Введите пароль:", update)
+                ask(code === 4 ? "Неверный пароль. Попробуйте ещё раз:" : "Нужно доставить пакеты. Введите пароль:", update)
                 return
             }
             if (code === 0) finish(action.reboot)

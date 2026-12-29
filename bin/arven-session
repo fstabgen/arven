@@ -2,6 +2,8 @@
 # Запуск Arven из TTY.
 ARVEN_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
 export ARVEN_DIR
+# свои команды доступны по имени: этим пользуется, например, блокировка
+export PATH="$ARVEN_DIR/bin:$PATH"
 export ARVEN_SESSION=1
 export XDG_CURRENT_DESKTOP=Arven:wlroots
 export XDG_SESSION_TYPE=wayland

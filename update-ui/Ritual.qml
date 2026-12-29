@@ -50,14 +50,20 @@ Item {
         level = 0.04
         stage = "filling"
         const args = rolling ? ["rollback", snapshot] : ["create", "manual"]
-        runner(["sudo", "-S", "-k", "-p", "", "/usr/local/bin/arven-snapshot"].concat(args), secret, code => {
+        // сначала проверяем пароль. вход у sudo закрывается после одной строки, поэтому
+        // с неверным паролем он сразу выходит, а не ждёт вторую попытку
+        const once = 'IFS= read -r p; printf "%s\\n" "$p" | sudo -S -k -p "" true 2>/dev/null || exit 77; '
+                   + 'printf "%s\\n" "$p" | sudo -S -k -p "" "$@"'
+        runner(["sh", "-c", once, "sh", "/usr/local/bin/arven-snapshot"].concat(args), secret, code => {
             if (code === 0) {
                 if (ritual.rolling) ritual.rolledBack()
                 level = 1
                 boom.restart()
             } else {
                 ritual.stage = "armed"
-                ritual.error = "не получилось: " + ritual.complaint()
+                ritual.level = 0
+                ritual.error = code === 77 ? "неверный пароль. после трёх ошибок sudo блокируется на 10 минут"
+                                           : "не получилось: " + ritual.complaint()
                 password.forceActiveFocus()
             }
         })

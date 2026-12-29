@@ -160,6 +160,8 @@ if ((${#missing[@]})); then
         # код 3: окну нужен пароль, чтобы доставить пакеты
         IFS= read -r password || exit 3
         [[ -n $password ]] || exit 3
+        # код 4: пароль не подошёл
+        printf '%s\n' "$password" | sudo -S -k -p '' true 2>/dev/null || exit 4
         printf '%s\n' "$password" | sudo -S -k -p '' pacman -S --noconfirm --needed "${missing[@]}" || {
             echo "$stale" >&2
             exit 1

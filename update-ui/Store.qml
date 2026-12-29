@@ -296,7 +296,10 @@ Item {
                 id: prompt
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
                 Text {
-                    text: store.askKind === "password" ? "Введите пароль, чтобы продолжить" : store.askText
+                    // sudo сам говорит, что пароль не подошёл, и спрашивает снова
+                    readonly property bool wrong: /try again|попробуйте/i.test(store.log.slice(-2).join(" "))
+                    text: store.askKind !== "password" ? store.askText
+                        : wrong ? "Неверный пароль, попробуйте ещё раз" : "Введите пароль, чтобы продолжить"
                     textFormat: Text.PlainText
                     color: Style.text
                     font.pixelSize: 13

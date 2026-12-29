@@ -1,0 +1,28 @@
+#!/bin/sh
+# Блокирует экран. Как swaylock -f: возвращается, когда экран уже закрыт.
+#
+#   arven-lock             заблокировать
+#   arven-lock --preview   то же в обычном окне, чтобы проверить без риска
+dir=$(dirname "$(dirname "$(readlink -f "$0")")")
+if [ "${1:-}" = --preview ]; then
+    ARVEN_LOCK_PREVIEW=1 exec quickshell -p "$dir/lock"
+fi
+
+run="${XDG_RUNTIME_DIR:-/tmp}"
+# уже заблокировано: второй экран не нужен
+flock -n "$run/arven-lock" true || exit 0
+ARVEN_LOCK_MARK="$run/arven-locked"
+export ARVEN_LOCK_MARK
+rm -f "$ARVEN_LOCK_MARK"
+ARVEN_LOCK_PREVIEW=0 setsid -f flock -n "$run/arven-lock" quickshell -p "$dir/lock" >"$run/arven-lock.log" 2>&1
+
+tries=0
+while [ "$tries" -lt 50 ]; do
+    [ -e "$ARVEN_LOCK_MARK" ] && exit 0
+    sleep 0.1
+    tries=$((tries + 1))
+    # наш экран так и не запустился: лучше запасной, чем открытый компьютер
+    if [ "$tries" -gt 10 ] && flock -n "$run/arven-lock" true; then
+        exec swaylock -f -c 1E222A
+    fi
+done
