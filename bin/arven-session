@@ -11,11 +11,25 @@ export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"
 # пока поднимается Wayfire, консоль видно около секунды: чистый экран и логотип
 printf '\033[2J\033[H'
 "$ARVEN_DIR/bin/arven-apply" || exit 1
+log="${XDG_STATE_HOME:-$HOME/.local/state}/arven/wayfire.log"
+
+# что за система запускается: пригодится и при разборе поломок (достаточно фото экрана)
+line() { if [ -n "$2" ]; then printf '%s: %s\n' "$1" "$2"; fi; }
+channel=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/arven/channel" 2>/dev/null || echo stable)
+commit=$(cut -c1-7 "$ARVEN_DIR/.version" 2>/dev/null)
+line версия "$(cat "$ARVEN_DIR/VERSION" 2>/dev/null) $channel $commit"
+line ядро "$(uname -r)"
+line процессор "$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -n 1)"
+line память "$(awk '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2} END {if (t) printf "%d МБ, свободно %d МБ", t/1024, a/1024}' /proc/meminfo 2>/dev/null)"
+lspci 2>/dev/null | sed -n 's/^.*\(VGA compatible\|3D\|Display\) controller: /видео: /p'
+line диск "$(df -h / 2>/dev/null | awk 'NR==2 {print "занято " $3 " из " $2}')"
+line журнал "$log"
+
 printf '\nдобро пожаловать в Arven!\n\n'
 cat "$ARVEN_DIR/assets/banner.txt" 2>/dev/null
 
+printf '\nзапускаю Wayfire...\n'
 # сообщения Wayfire не должны лезть на экран; они остаются в журнале
-log="${XDG_STATE_HOME:-$HOME/.local/state}/arven/wayfire.log"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/arven/wayfire.ini"
 wayfire -c "$config" >"$log" 2>&1
 status=$?

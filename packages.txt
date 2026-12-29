@@ -44,3 +44,4 @@ xdg-utils
 papirus-icon-theme
 libnotify
 nano
+pciutils
