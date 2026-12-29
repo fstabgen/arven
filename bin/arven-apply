@@ -182,8 +182,11 @@ def build(s):
         "env": "dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP"
                " && systemctl --user restart xdg-desktop-portal-wlr xdg-desktop-portal",
     }
-    auto["wallpaper"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-wallpaper")))
-    auto["shell"] = one_line("quickshell -p " + shlex.quote(str(ROOT / "shell")))
+    # вывод автозапуска Wayfire выбрасывает, поэтому панель и обои пишут каждый в свой журнал
+    logs = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "arven"
+    for name, run in (("wallpaper", shlex.quote(str(ROOT / "bin" / "arven-wallpaper"))),
+                      ("shell", "quickshell -p " + shlex.quote(str(ROOT / "shell")))):
+        auto[name] = one_line(run + " >" + shlex.quote(str(logs / (name + ".log"))) + " 2>&1")
     auto["idle"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-idle")))
     for i, cmd in enumerate(s["autostart"]):
         auto[f"user_{i}"] = one_line(cmd)

@@ -19,7 +19,9 @@ class Session(unittest.TestCase):
             os.makedirs(folder + "/state/arven")
             env = dict(os.environ, PATH=folder + ":" + os.environ["PATH"], XDG_STATE_HOME=folder + "/state")
             env.pop("LIBGL_ALWAYS_SOFTWARE", None)
-            done = subprocess.run([folder + "/arven/bin/arven-session"], env=env, capture_output=True, text=True)
+            done = subprocess.run([folder + "/arven/bin/arven-session"], env=env, capture_output=True, text=True,
+                                  stdin=subprocess.DEVNULL)
+            self.screen = done.stdout
             with open(folder + "/state/arven/wayfire.log") as file:
                 return done.returncode, file.read().split()
 
@@ -30,6 +32,8 @@ class Session(unittest.TestCase):
 
     def test_other_failures_are_not_retried(self):
         self.assertEqual(self.start("echo crash; exit 3"), (3, ["crash"]))
+        self.assertIn("с ошибкой (код 3)", self.screen)
+        self.assertIn("crash", self.screen.split("из журнала:")[1])
 
 
 if __name__ == "__main__":

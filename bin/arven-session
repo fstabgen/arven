@@ -22,8 +22,13 @@ line ядро "$(uname -r)"
 line процессор "$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -n 1)"
 line память "$(awk '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2} END {if (t) printf "%d МБ, свободно %d МБ", t/1024, a/1024}' /proc/meminfo 2>/dev/null)"
 lspci 2>/dev/null | sed -n 's/^.*\(VGA compatible\|3D\|Display\) controller: /видео: /p'
-line диск "$(df -h / 2>/dev/null | awk 'NR==2 {print "занято " $3 " из " $2}')"
-line журнал "$log"
+for card in /sys/class/drm/card[0-9]; do
+    if [ -e "$card/device/driver" ]; then line драйвер "$(basename "$(readlink -f "$card/device/driver")")"; fi
+done
+line пакеты "$(pacman -Q wayfire quickshell 2>/dev/null | tr '\n' ' ')"
+full=$(df -P / 2>/dev/null | awk 'NR==2 && $5+0 >= 95 {print $5}')
+line "внимание, диск заполнен" "$full"
+line журналы "$(dirname "$log") (собрать всё в файл: $ARVEN_DIR/bin/arven-logs)"
 
 printf '\nдобро пожаловать в Arven!\n\n'
 cat "$ARVEN_DIR/assets/banner.txt" 2>/dev/null
@@ -31,6 +36,7 @@ cat "$ARVEN_DIR/assets/banner.txt" 2>/dev/null
 printf '\nзапускаю Wayfire...\n'
 # сообщения Wayfire не должны лезть на экран; они остаются в журнале
 config="${XDG_CONFIG_HOME:-$HOME/.config}/arven/wayfire.ini"
+started=$(date +%s)
 wayfire -c "$config" >"$log" 2>&1
 status=$?
 # без 3D-ускорения (часто в виртуалках) Wayfire не может создать отрисовщик:
@@ -39,6 +45,17 @@ if grep -q "Failed to create renderer" "$log"; then
     mv "$log" "$log.first"
     printf '\n3D-ускорения нет: рисую на процессоре, будет медленнее.\n'
     export LIBGL_ALWAYS_SOFTWARE=1 WLR_RENDERER_ALLOW_SOFTWARE=1
-    exec wayfire -c "$config" >"$log" 2>&1
+    wayfire -c "$config" >"$log" 2>&1
+    status=$?
+fi
+# упал сразу после запуска: не выбрасываем на экран входа молча, а показываем ошибки
+if [ "$status" -ne 0 ] && [ $(($(date +%s) - started)) -lt 20 ]; then
+    printf '\nWayfire завершился с ошибкой (код %s). последнее из журнала:\n\n' "$status"
+    { grep -E '^EE|[Ee]rror|[Ff]ailed' "$log" || cat "$log"; } | tail -n 8 | cut -c1-200
+    printf '\nподробнее: %s\n' "$log"
+    if [ -t 0 ]; then
+        printf 'нажмите Enter, чтобы вернуться на экран входа '
+        read -r _
+    fi
 fi
 exit $status

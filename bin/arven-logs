@@ -1,0 +1,20 @@
+#!/bin/sh
+# Собирает всё нужное для разбора поломки в один файл: ~/arven-logs.txt
+ARVEN_DIR=$(dirname "$(dirname "$(readlink -f "$0")")")
+state="${XDG_STATE_HOME:-$HOME/.local/state}/arven"
+out="${1:-$HOME/arven-logs.txt}"
+
+part() { printf '\n===== %s =====\n' "$1"; shift; "$@" 2>&1; }
+
+{
+    part "версия" cat "$ARVEN_DIR/VERSION" "$ARVEN_DIR/.version"
+    part "система" uname -a
+    part "видеокарта" sh -c "lspci -k | grep -A3 -Ei 'vga|3d|display'"
+    part "пакеты" sh -c "pacman -Q | grep -Ei '^(wayfire|wlroots|quickshell|qt6-base|qt6-declarative|mesa|linux) '"
+    for name in wayfire.log wayfire.log.first shell.log wallpaper.log; do
+        if [ -f "$state/$name" ]; then part "$name" tail -n 150 "$state/$name"; fi
+    done
+    part "ошибки с этой загрузки" journalctl -b -p err -n 80 --no-pager
+    part "падения программ" sh -c "coredumpctl list --no-pager | tail -n 10"
+} >"$out"
+echo "готово: $out (загляните в него перед отправкой: там есть имя пользователя и компьютера)"
