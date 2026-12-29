@@ -14,29 +14,43 @@ spec.loader.exec_module(ui)
 
 
 class Version(unittest.TestCase):
-    def choose(self, answers, current="stable", downloaded=True):
+    def switch(self, answers, current="stable", downloaded=True):
         app = ui.App([], install=False)
         app.menu = mock.Mock(side_effect=answers)
         app.wait = mock.Mock(return_value=downloaded)
-        with mock.patch.object(ui.inst, "branch", return_value=current):
-            return app.choose_version(), app.switch, app.menu.call_count
-
-    def test_stable_by_default(self):
-        self.assertEqual(self.choose([0]), (False, None, 1))
+        with mock.patch.object(ui.inst, "branch", return_value=current), \
+                mock.patch.object(ui.cache, "keep_disks"):
+            return app.switch_version(), app.switch, app.menu.call_count
 
     def test_warning_can_be_refused(self):
-        self.assertEqual(self.choose([1, 0]), (False, None, 2))
+        for answer in (0, None):
+            self.assertEqual(self.switch([answer]), (False, None, 1))
 
     def test_main_after_warning(self):
-        switched, target, _ = self.choose([1, 1])
+        switched, target, _ = self.switch([1])
         self.assertTrue(switched)
         self.assertTrue(target.endswith("repo-main"))
 
-    def test_failed_download_asks_again(self):
-        self.assertEqual(self.choose([1, 1, 0], downloaded=False), (False, None, 3))
+    def test_back_to_stable(self):
+        switched, target, _ = self.switch([1], current="main")
+        self.assertTrue(switched)
+        self.assertTrue(target.endswith("repo-stable"))
 
-    def test_no_question_outside_stable(self):
-        self.assertEqual(self.choose([], current="main"), (False, None, 0))
+    def test_failed_download_asks_again(self):
+        self.assertEqual(self.switch([1, 0], downloaded=False), (False, None, 2))
+
+    def test_other_branches_stay(self):
+        self.assertEqual(self.switch([], current="dev"), (False, None, 0))
+
+    def test_disk_plan_survives_the_switch(self):
+        disks = [{"path": "/dev/sda", "parts": [{"path": "/dev/sda1", "mount": "/"}]}]
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "switch.json")
+            ui.cache.keep_disks(path, disks, [{"path": "/dev/sda"}])
+            self.assertEqual(ui.cache.kept_disks(path, [{"path": "/dev/sda"}]), disks)
+            self.assertIsNone(ui.cache.kept_disks(path, [{"path": "/dev/sda"}]))     # один раз
+            ui.cache.keep_disks(path, disks, [{"path": "/dev/sda"}])
+            self.assertIsNone(ui.cache.kept_disks(path, [{"path": "/dev/sdb"}]))
 
     def test_branch_of_a_clone(self):
         with tempfile.TemporaryDirectory() as folder:
