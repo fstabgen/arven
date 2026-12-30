@@ -324,6 +324,7 @@ def build(s):
     auto["idle"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-idle")))
     auto["night"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-night")))
     auto["clipboard"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-clipboard")) + " login")
+    auto["welcome"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-welcome")))   # только в первый вход
     for i, cmd in enumerate(s["autostart"]):
         auto[f"user_{i}"] = one_line(cmd)
     sections["autostart"] = auto
