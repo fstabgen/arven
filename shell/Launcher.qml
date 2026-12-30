@@ -233,27 +233,9 @@ Scope {
                     id: header
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
                     height: 48
-                    Image {
-                        x: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 26
-                        height: 26
-                        sourceSize: Qt.size(52, 52)
-                        fillMode: Image.PreserveAspectFit
-                        source: "file://" + hub.shell.root + "/assets/mark.svg"
-                    }
-                    Text {
-                        x: 40
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "arven"
-                        color: Style.text
-                        font.pixelSize: 22
-                        font.letterSpacing: 3
-                    }
                     ArField {
                         id: input
-                        anchors.right: parent.right
-                        width: apps.width
+                        width: parent.width
                         height: parent.height
                         leftPadding: hub.commandMode ? 38 : 20
                         background: Rectangle {

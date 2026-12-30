@@ -185,13 +185,6 @@ ShellRoot {
                         id: menu
                         width: parent.width
                         spacing: 4
-                        Text {
-                            text: "arven"
-                            color: Style.text
-                            font.pixelSize: 18
-                            font.letterSpacing: 6
-                            padding: 10
-                        }
                         Repeater {
                             model: app.pages
                             Column {

@@ -26,7 +26,7 @@
     "workspaces": 9,
     "wallpaper": "dusk.png",
     "wallpaper_dir": "~/Pictures/Wallpapers",
-    "logo": true,
+    "logo": false,
     "dark": true,
     "matugen": true,
     "cursor": "",
