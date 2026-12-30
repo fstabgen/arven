@@ -8,6 +8,8 @@ Item {
     id: veil
     property string picture: ""    // снимок экрана, сделанный перед блокировкой
     property real open: 0          // 0 замок закрыт, 1 открыт
+    // прозрачность применяется к готовой картинке, иначе сквозь корпус видно дужку
+    layer.enabled: true
 
     Rectangle { anchors.fill: parent; color: Style.bg }
     Image {

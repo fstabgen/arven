@@ -125,17 +125,14 @@ ShellRoot {
         }
     }
 
-    // экран блокировки падает сверху на цвет планеты
-    component Falling: Rectangle {
+    // вода уже залила экран его фоном, поэтому части появляются прямо на нём
+    component LockScreen: Rectangle {
         property string screenName: ""
-        color: root.instant ? Style.bg : Style.accent
+        color: Style.bg
         LockSurface {
-            width: parent.width
-            height: parent.height
+            anchors.fill: parent
             context: root
-            property real drop: root.instant ? 0 : 1
-            y: -drop * height
-            NumberAnimation on drop { running: !root.instant; to: 0; duration: 480; easing.type: Easing.OutCubic }
+            instant: root.instant
         }
         Veil {
             anchors.fill: parent
@@ -159,7 +156,7 @@ ShellRoot {
         WlSessionLockSurface {
             id: surface
             color: "black"
-            Falling { anchors.fill: parent; screenName: surface.screen ? surface.screen.name : "" }
+            LockScreen { anchors.fill: parent; screenName: surface.screen ? surface.screen.name : "" }
         }
     }
 
@@ -208,7 +205,7 @@ ShellRoot {
             Loader {
                 anchors.fill: parent
                 active: window.landed
-                sourceComponent: Falling { screenName: Quickshell.screens.length ? Quickshell.screens[0].name : "" }
+                sourceComponent: LockScreen { screenName: Quickshell.screens.length ? Quickshell.screens[0].name : "" }
             }
         }
     }
