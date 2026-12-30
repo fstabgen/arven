@@ -147,6 +147,19 @@ class Extras(unittest.TestCase):
 
 
 
+class Iso(unittest.TestCase):
+    def test_live_medium_hides_green_like_the_installed_system(self):
+        entries = 0
+        for path in (ROOT / "profile").rglob("*"):
+            if path.suffix not in (".conf", ".cfg"):
+                continue
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if "archisobasedir=" in line:
+                    entries += 1
+                    self.assertTrue(line.endswith(inst.CONSOLE_COLORS), "%s: %s" % (path.name, line))
+        self.assertEqual(entries, 11)
+
+
 class RealFiles(unittest.TestCase):
     """все шаги с настоящими записями файлов, но в подставной /mnt и без запуска команд."""
 
