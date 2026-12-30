@@ -8,8 +8,8 @@ import argparse, math, os, re, select, shutil, subprocess, sys, termios
 import textwrap, threading, time, tty, urllib.request
 
 REPO = "https://github.com/fstabgen/arven"
-# код отсюда выполняется от root, поэтому берём только проверенную ветку.
-# для проверки новых правок: ARVEN_BRANCH=main python3 /usr/local/bin/get.py
+# код отсюда выполняется от root, поэтому по умолчанию берём только проверенную ветку.
+# другую можно выбрать клавишей b на первом вопросе или так: ARVEN_BRANCH=main python3 /usr/local/bin/get.py
 BRANCH = os.environ.get("ARVEN_BRANCH") or "stable"
 CACHE = os.environ.get("ARVEN_CACHE", "/tmp/arven")
 DEST = os.path.join(CACHE, "repo")
@@ -425,7 +425,8 @@ def connect_wifi(iface, ssid, password, hidden=False):
 def clone(state):
     """две попытки. пишет прогресс в state, ошибку — в LOG."""
     for n in range(1, ATTEMPTS+1):
-        state["line"] = "клонирую arven, попытка %d из %d" % (n, ATTEMPTS)
+        name = "arven" if BRANCH == "stable" else "arven (%s)" % BRANCH
+        state["line"] = "клонирую %s, попытка %d из %d" % (name, n, ATTEMPTS)
         if DEMO:
             time.sleep(4)
             state["ok"] = True
@@ -680,6 +681,51 @@ def network_menu(ui, error):
             return False
 
 
+def wait_enter(fd=0):
+    """ждёт Enter. незаметная клавиша b включает выбор ветки.
+
+    True — спросить ветку, False — обычный запуск, None — ввод закрыт.
+    """
+    print("\nнажмите enter, чтобы запустить установщик ", end="", flush=True)
+    old = termios.tcgetattr(fd)
+    choose = False
+    try:
+        tty.setcbreak(fd)
+        while True:
+            data = os.read(fd, 64)
+            if not data or b"\x04" in data:
+                print()
+                return None
+            # в кодах стрелок и F-клавиш есть буквы, их за b принимать нельзя
+            text = re.sub(r"\x1b(\[\[?[0-9;]*[~A-Za-z]|O.)?", "", data.decode("utf-8", "ignore"))
+            for char in text:
+                if char in "\r\n":
+                    print()
+                    return choose
+                if char in "bBиИ" and not choose:
+                    choose = True
+                    print("\nнажмите enter, чтобы запустить установщик с параметрами выбора ветки ", end="", flush=True)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def choose_branch(ui, current):
+    """из какой ветки клонировать установщик. Esc оставляет как было."""
+    ui.title = "ветка установщика"
+    sel = 1 if current == "main" else 0
+    while True:
+        sel = ui.menu("branch", "какой установщик использовать?",
+                      ["stable — проверенный", "main — нестабильный, самые новые правки"], sel=sel, esc=True)
+        if sel is None:
+            return current
+        if sel == 0:
+            return "stable"
+        if ui.menu("branch-warning", "в main попадают непроверенные правки: система может не запуститься или "
+                                     "сломаться. код из этой ветки выполняется от root.",
+                   ["назад", "да, взять main"], esc=True) == 1:
+            return "main"
+
+
 def animate(job, status, **kw):
     """заставка, пока работает поток job."""
     try:
@@ -692,7 +738,7 @@ def animate(job, status, **kw):
 
 
 def main():
-    global DEMO
+    global DEMO, BRANCH
     ap = argparse.ArgumentParser(description="Arven: подключение к сети и запуск установщика.")
     ap.add_argument("--demo", action="store_true", help="ничего не менять и не скачивать")
     opts, rest = ap.parse_known_args()
@@ -711,9 +757,11 @@ def main():
             sys.exit("не хватает программ: " + ", ".join(missing))
         set_font()
     try:
-        input("\nнажмите enter, чтобы запустить установщик ")
-    except (KeyboardInterrupt, EOFError):
+        choose = wait_enter()
+    except (KeyboardInterrupt, termios.error):
         print()
+        return
+    if choose is None:
         return
     os.makedirs(CACHE, exist_ok=True)
 
@@ -731,6 +779,13 @@ def main():
                     if not network_menu(ui, error):
                         print_after = "вы в консоли. повторный запуск: python3 get.py"
                         break
+                finally:
+                    ui.close()
+            if choose:                  # сеть уже есть, до клонирования спрашиваем ветку
+                ui = UI()
+                ui.open()
+                try:
+                    BRANCH, choose = choose_branch(ui, BRANCH), False
                 finally:
                     ui.close()
             state = {"line": "", "ok": False, "error": ""}

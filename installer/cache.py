@@ -1,4 +1,4 @@
-"""ответы прошлой попытки, чтобы не вводить всё заново. разметка дисков запоминается только на время смены ветки.
+"""ответы прошлой попытки, чтобы не вводить всё заново. разметка дисков не запоминается.
 
 лежит в /tmp live-системы, то есть в памяти: после перезагрузки пропадает. пароли
 хранятся только хешами.
@@ -43,7 +43,7 @@ def load(path):
             data = json.load(file)
         item = desktops.find(data["desktop"])
         if accounts.check_user(data["user"]) or accounts.check_host(data["host"]) \
-                or data["timezone"] not in accounts.timezones() \
+                or not accounts.known_zone(data["timezone"]) \
                 or (data["wm"] is not None and data["wm"] not in item.wms) \
                 or data["aur"] not in [name for name, _, _ in sw.AUR_HELPERS]:
             return None
@@ -51,27 +51,6 @@ def load(path):
         data["software"] = {soft.name for soft in sw.SOFTWARE if soft.name in data["software"]}
         return data
     except (OSError, ValueError, KeyError, TypeError, StopIteration):
-        return None
-
-
-def keep_disks(path, disks, before):
-    """план разметки для установщика другой ветки."""
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump({"disks": disks, "before": before}, file)
-    except (OSError, TypeError):
-        pass                                    # тогда диски разметят заново
-
-
-def kept_disks(path, before):
-    """план разметки, если диски с тех пор не изменились. читается один раз."""
-    try:
-        with open(path, encoding="utf-8") as file:
-            data = json.load(file)
-        forget(path)
-        return data["disks"] if data["before"] == json.loads(json.dumps(before)) else None
-    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 

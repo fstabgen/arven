@@ -27,7 +27,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(d.warnings(self.disks, self.before), [])
         text = [" ".join(c) for c in d.commands(self.disks, self.before, "grub")]
         self.assertFalse(any("zap" in c or "mkfs.fat" in c or c.startswith("sgdisk -d") for c in text))
-        self.assertIn("mkfs.ext4 -F /dev/nvme0n1p3", text)
+        self.assertIn("mkfs.btrfs -f /dev/nvme0n1p3", text)
         self.assertIn("mount --mkdir /dev/nvme0n1p1 /mnt/boot/efi", text)
         self.assertIn("mount --mkdir /dev/nvme0n1p1 /mnt/boot",
                       [" ".join(c) for c in d.commands(self.disks, self.before, "systemd-boot")])
@@ -62,7 +62,7 @@ class Plan(unittest.TestCase):
         d.assign(self.disks, self.disks[0]["parts"][0], "efi")
         self.assertEqual(d.problems(self.disks, "grub"), [])
         text = [" ".join(c) for c in d.commands(self.disks, self.before, "grub")]
-        self.assertIn("mount -t ext4 /dev/sda1 /mnt", text)
+        self.assertIn("mount -t btrfs /dev/sda1 /mnt", text)
         self.assertIn("mount --mkdir /dev/nvme0n1p1 /mnt/boot/efi", text)
         self.assertFalse(any("nvme" in c and not c.startswith("mount") for c in text))
         # 260 МБ EFI от Windows тесен для systemd-boot

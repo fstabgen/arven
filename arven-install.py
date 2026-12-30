@@ -10,7 +10,6 @@
 import json
 import os
 import shlex
-import shutil
 import signal
 import subprocess
 import sys
@@ -25,6 +24,7 @@ import get                              # noqa: E402
 from installer import accounts          # noqa: E402
 from installer import cache             # noqa: E402
 from installer import desktops          # noqa: E402
+from installer import places            # noqa: E402
 from installer import disks as d        # noqa: E402
 from installer import install as inst       # noqa: E402
 from installer import progress as pr        # noqa: E402
@@ -39,7 +39,6 @@ NOTE = "пробный режим"
 LOG = os.path.join(os.path.dirname(PLAN), "install.log")
 TIP_SECONDS = 10
 ANSWERS = os.path.join(os.path.dirname(PLAN), "answers.json")
-SWITCH = os.path.join(os.path.dirname(PLAN), "switch.json")
 
 
 def short(path):
@@ -55,6 +54,7 @@ class App(get.UI):
         self.disks = disks
         self.bios, self.real = bios, install
         self.written, self.result, self.loader = False, None, "grub"
+        self.city = ""                  # из простой установки, для погоды
         self.rollback = False
         self.before = d.snapshot(disks)
         self.title = "разметка дисков"
@@ -69,7 +69,6 @@ class App(get.UI):
         self.timezone = None
         self.desktop, self.wm = "Arven Desktop", None
         self.kind, self.pick = 0, 0
-        self.switch = None              # скачанный установщик другой ветки, на который надо перейти
 
     # ─────────────────────────── общее ───────────────────────────
     def screen(self, page, hint, width=100, height=30):
@@ -441,15 +440,15 @@ class App(get.UI):
                 return "back"
 
     # ─────────────────────── пользователи ──────────────────────────
-    def new_password(self, page, whose):
+    def new_password(self, page, whose, text=None, repeat=None):
         note = ""
         while True:
-            first = self.ask(page, "%sпридумайте пароль %s:" % (note, whose), True)
+            first = self.ask(page, note + (text or "придумайте пароль %s:" % whose), True)
             if first is None:
                 return None
             problem = accounts.check_password(first)
             if not problem:
-                again = self.ask(page + "2", "повторите пароль %s:" % whose, True)
+                again = self.ask(page + "2", repeat or "повторите пароль %s:" % whose, True)
                 if again is None:
                     return None
                 if again == first:
@@ -522,6 +521,161 @@ class App(get.UI):
                     query, sel = query[:-1], 0
                 elif len(key) == 1 and key.isprintable() and len(query) < 30:
                     query, sel = query + key, 0
+
+    # ───────────────────── простая установка ───────────────────────
+    def who_screen(self):
+        self.title = "кто ты"
+        if self.user and {"root", "user"} <= set(self.passwords):
+            index = self.menu("who-kept", "никнейм %s, пароль задан." % self.user,
+                              ["оставить", "придумать заново"], esc=True)
+            if index is None:
+                return "back"
+            if index == 0:
+                return "next"
+        while True:
+            name = self.new_name("who", "придумай себе никнейм и пароль — обязательно запомни их. "
+                                        "сначала никнейм, строчными латинскими:", accounts.check_user)
+            if name is None:
+                return "back"
+            password = self.new_password("who-password", "", "теперь пароль. запомни его: он же для администратора (root).",
+                                         "повтори пароль:")
+            if password:
+                self.user, self.passwords = name, {"root": password, "user": password}
+                return "next"
+
+    def city_screen(self):
+        note = ""
+        while True:
+            self.title = "где ты живёшь"
+            query = self.ask("city", note + "напиши свой город латиницей, например kazan:")
+            if query is None:
+                return "back"
+            query, note = query.strip(), ""
+            if not query:
+                continue
+            found = self.wait("city-find", "ищу " + query, places.find, query)
+            # без интернета или для редкого названия ищем прямо в именах поясов
+            options = [("%s · %s" % pair, pair[1]) for pair in found] or \
+                      [(zone, zone) for zone in accounts.search(accounts.timezones(), query)[:6]]
+            if not options:
+                note = "«%s» не нашёлся, попробуй ближайший большой город. " % query
+            items = [text for text, _ in options] + ["ввести другой город", "выбрать пояс из списка"]
+            index = self.menu("city-pick", note or "который из них?", items, esc=True)
+            if index is None or index == len(options):
+                continue
+            if index == len(options) + 1:
+                if self.timezone_screen() == "next":
+                    self.city = ""
+                    return "next"
+                continue
+            self.timezone, self.city = options[index][1], query
+            return "next"
+
+    def place_screen(self):
+        while True:
+            self.title = "куда поставить"
+            options = d.choices(self.before, self.bios)
+            items = []
+            for kind, disk, _ in options:
+                name, total = short(disk["path"]), d.human(disk["size"])
+                if kind == "free":
+                    size = sum(p["size"] for p in disk["parts"] if p["new"])
+                    items.append("в свободное место на %s: %s, ничего не удаляется" % (name, d.human(size)))
+                elif kind == "empty":
+                    items.append("пустой диск %s целиком (%s)" % (name, total))
+                else:
+                    items.append("весь диск %s (%s): всё на нём сотрётся" % (name, total))
+            text = "куда поставить Arven?"
+            if all(kind == "wipe" for kind, _, _ in options):
+                text += " свободного места нет: можно стереть диск целиком или освободить место в другой системе."
+            index = self.menu("place", text, items + ["разметить самому"], esc=True)
+            if index is None:
+                return "back"
+            self.preview, self.cursor, self.page_no = None, 0, 0
+            if index < len(options):
+                self.disks = options[index][2]
+                return "next"
+            self.disks, self.title = d.snapshot(self.before), "разметка дисков"
+            if self.disks_screen() == "next":
+                return "next"
+
+    def summary(self):
+        """строки итогов простой установки."""
+        root = d.root_disk(self.disks)
+        lines = [("поставлю Arven на %s:" % short(root["path"]), get.WHITE)]
+        names = {"efi": "EFI", "/": "система", "/home": "/home", "swap": "swap"}
+        for mount, name in names.items():
+            for disk in self.disks:
+                for part in disk["parts"]:
+                    if part["mount"] != mount:
+                        continue
+                    note = part["format"] or "уже есть, не форматируется"
+                    if mount == "/" and self.rollback:
+                        note += ", с откатом"
+                    lines.append(("  %-8s %8s  %s" % (name, d.human(part["size"]), note), get.TEXT))
+        warnings = d.warnings(self.disks, self.before, self.loader)
+        lines += [("! " + text, get.WHITE) for text in warnings] or \
+                 [("то, что уже есть на дисках, не трогаю.", get.DIM)]
+        count = len([s for s in sw.SOFTWARE if s.name in self.chosen and not s.builtin])
+        lines += [("! " + text, get.WHITE) for text in
+                  inst.resource_warnings(self.disks, self.desktop, count, inst.memory_size())]
+        if self.bios:
+            lines.append(("! в настройках BIOS поставьте загрузку с %s" % root["path"], get.WHITE))
+        chosen = [s.name for s in sw.SOFTWARE if s.name in self.chosen and not s.builtin]
+        lines += [("", get.TEXT),
+                  ("никнейм: %s · пояс: %s" % (self.user, self.timezone), get.WHITE),
+                  ("desktop: %s" % self.desktop + (" на " + self.wm if self.wm else ""), get.WHITE),
+                  ("загрузчик: %s · помощник AUR: %s" % (self.loader, self.aur), get.WHITE),
+                  ("программы: " + (", ".join(chosen) or "только встроенные"), get.TEXT)]
+        branch = inst.branch(HERE)
+        if branch == "main":
+            lines.append(("! установщик из ветки main: непроверенные правки", get.WHITE))
+        return lines
+
+    def summary_screen(self):
+        buttons = ["установить" if self.real else "репетиция", "сменить desktop", "поменять что-нибудь"]
+        state = {"top": 0, "max": 0, "button": 0}
+
+        def prepare():
+            self.title = "итог"
+            self.loader = d.pick_loader(self.disks, self.bios)
+            self.rollback = self.btrfs_root()
+            self.save_answers()
+            return self.summary()
+
+        lines = prepare()
+
+        def draw():
+            g, x, y, width, height = self.screen("summary", "←→ кнопки · ↑↓ прокрутка · Enter выбрать · Esc назад")
+            wrapped = [(piece, fg) for text, fg in lines for piece in wrap(text, width)]
+            room = height - 2
+            state["max"] = max(0, len(wrapped) - room)
+            state["top"] = min(state["top"], state["max"])
+            for row, (text, fg) in enumerate(wrapped[state["top"]:state["top"] + room], y):
+                g.put(x, row, text, fg)
+            bx = x
+            for number, label in enumerate(buttons):
+                cur = number == state["button"]
+                text = (" ▸ " if cur else "   ") + label + " "
+                g.put(bx, y+height-1, text, get.WHITE if cur else get.TEXT, get.FIELD if cur else None)
+                bx += len(text) + 2
+            return g
+
+        for key in self.events(draw):
+            if key in ("up", "down"):
+                state["top"] = max(0, min(state["max"], state["top"] + (1 if key == "down" else -1)))
+            elif key in ("left", "right"):
+                state["button"] = (state["button"] + (1 if key == "right" else -1)) % len(buttons)
+            elif key == "esc":
+                return "back"
+            elif key == "enter":
+                if state["button"] == 0:
+                    return "next"
+                if state["button"] == 2:
+                    return "advanced"
+                self.title = "внешний вид системы"
+                self.desktop_screen()
+                lines, state["top"] = prepare(), 0
 
     # ─────────────────────── рабочий стол ──────────────────────────
     def draw_desktop(self):
@@ -614,39 +768,29 @@ class App(get.UI):
             loader = "grub"                 # единственный, кто умеет BIOS
         else:
             index = self.menu("loader", "какой загрузчик поставить?",
-                              ["systemd-boot — простой и быстрый", "GRUB — удобен рядом с Windows"], esc=True)
+                              ["systemd-boot — простой и быстрый", "GRUB — удобен рядом с Windows"],
+                              sel=("systemd-boot", "grub").index(d.pick_loader(self.disks, self.bios)), esc=True)
             if index is None:
                 return "back"
             loader = ("systemd-boot", "grub")[index]
         self.loader = loader
-        # откат: только когда корень btrfs, по умолчанию выключен
-        self.rollback = False
-        if any(p["mount"] == "/" and p["format"] == "btrfs" for disk in self.disks for p in disk["parts"]):
-            index = self.menu("rollback", "включить откат обновлений?",
-                              ["нет — обычный btrfs", "да — снимок перед обновлением и удалением пакетов"], esc=True)
-            if index is None:
-                return "back"
-            self.rollback = index == 1
-        cache.save(ANSWERS, {"user": self.user, "host": self.host, "timezone": self.timezone,
-                             "passwords": self.passwords, "desktop": self.desktop, "wm": self.wm,
-                             "aur": self.aur, "software": self.chosen})
+        self.rollback = self.btrfs_root()       # btrfs выбран — откат включаем без вопросов
+        self.save_answers()
         lines = self.report(loader)
         branch = inst.branch(HERE)
-        branch = branch if branch in ("stable", "main") else None
-        if branch:
-            lines.insert(0, ("версия Arven: %s (b — сменить)" % branch, get.WHITE))
+        if branch in ("stable", "main"):
+            lines.insert(0, ("версия Arven: " + branch, get.WHITE))
         os.makedirs(os.path.dirname(PLAN), exist_ok=True)
         with open(PLAN, "w", encoding="utf-8") as file:
             # пароли в план не попадают
             json.dump({"user": self.user, "host": self.host, "timezone": self.timezone,
                        "desktop": self.desktop, "wm": self.wm, "loader": loader, "aur": self.aur, "software": sorted(self.chosen),
-                       "disks": self.disks, "rollback": self.rollback}, file, ensure_ascii=False, indent=2)
+                       "disks": self.disks, "rollback": self.rollback, "city": self.city}, file, ensure_ascii=False, indent=2)
         state = {"top": 0, "max": 0}
 
         def draw():
             action = "установить" if self.real else "репетиция установки"
-            g, x, y, width, height = self.screen("review", "↑↓ прокрутка · Enter %s · %sEsc назад"
-                                                 % (action, "b сменить ветку · " if branch else ""))
+            g, x, y, width, height = self.screen("review", "↑↓ прокрутка · Enter %s · Esc назад" % action)
             wrapped = [(piece, fg) for text, fg in lines for piece in wrap(text, width)]
             state["max"] = max(0, len(wrapped) - height)
             for row, (text, fg) in enumerate(wrapped[state["top"]:state["top"] + height], y):
@@ -660,10 +804,14 @@ class App(get.UI):
                 return "back"
             elif key == "enter":
                 return "next"
-            elif branch and key in ("b", "B", "и", "И"):
-                if self.switch_version():
-                    return "quit"
-                self.title = "проверка плана"
+
+    def btrfs_root(self):
+        return any(p["mount"] == "/" and p["format"] == "btrfs" for disk in self.disks for p in disk["parts"])
+
+    def save_answers(self):
+        cache.save(ANSWERS, {"user": self.user, "host": self.host, "timezone": self.timezone,
+                             "passwords": self.passwords, "desktop": self.desktop, "wm": self.wm,
+                             "aur": self.aur, "software": self.chosen, "city": self.city})
 
     # ────────────────────────── установка ──────────────────────────
     def confirm(self):
@@ -680,7 +828,7 @@ class App(get.UI):
             return "back"
         plan = inst.Plan(self.user, self.host, self.timezone, dict(self.passwords), self.desktop, self.wm,
                          self.loader, self.aur, set(self.chosen), self.disks, self.before, self.bios, HERE,
-                         self.rollback)
+                         self.rollback, self.city)
         delay = float(os.environ.get("ARVEN_DELAY", "1.2"))
         job = inst.Install(plan, inst.Runner(self.real, LOG, delay=delay))
         state = inst.new_state(job)
@@ -845,58 +993,60 @@ class App(get.UI):
                 g.put(right, y + 7, "Enter —", get.DIM)
                 g.put(right, y + 8, "заново", get.DIM)
 
-    def restore(self, ask=True):
-        """предлагает ответы прошлой попытки (ask=False — берёт молча). True — взяли их."""
+    def restore(self):
+        """предлагает ответы прошлой попытки. True — взяли их."""
         saved = cache.load(ANSWERS)
         if not saved:
             return False
         self.title = "прошлая установка"
         text = "использовать данные прошлой установки? пользователь %s, %s, программ: %d. диски выбираются заново." % (
             saved["user"], saved["desktop"], len(saved["software"]))
-        if ask and self.menu("restore", text, ["да, использовать", "нет, ввести заново"], esc=True) != 0:
+        if self.menu("restore", text, ["да, использовать", "нет, ввести заново"], esc=True) != 0:
             return False
         for key in ("user", "host", "timezone", "passwords", "desktop", "wm", "aur"):
             setattr(self, key, saved[key])
         self.chosen, self.touched = saved["software"], True
+        self.city = saved.get("city", "")
         return True
 
-    def switch_version(self):
-        """клавиша b на итогах: stable ⇄ main. True — другая версия скачана, нужен перезапуск."""
-        current = inst.branch(HERE)
-        if current not in ("stable", "main"):
-            return False
-        other = "main" if current == "stable" else "stable"
-        if other == "main":
-            title, text, yes = "внимание: ветка main", (
-                "в main попадают непроверенные правки: система может не запуститься или сломаться. "
-                "код из этой ветки выполняется от root. ставьте, только если тестируете Arven "
-                "и на диске нет ничего ценного."), "да, ставить из main"
-        else:
-            title, text, yes = "версия Arven", "вернуться на проверенную ветку stable?", "да, ставить из stable"
-        error = ""
-        while True:
-            self.title = title
-            if self.menu("warning", text, ["нет, остаться на " + current, yes], error, esc=True) != 1:
-                return False
-            target = os.path.join(get.CACHE, "repo-" + other)
-            if self.wait("download", "скачиваю " + other, download, other, target):
-                cache.keep_disks(SWITCH, self.disks, self.before)
-                self.switch = target
-                return True
-            error = "не удалось скачать %s. проверьте интернет." % other
-
     def run(self):
-        switched = os.environ.pop("ARVEN_SWITCHED", None) is not None
-        restored = self.restore(ask=not switched)
+        mode = 0
+        while True:
+            self.title = "как будем ставить?"
+            mode = self.menu("mode", "как будем ставить Arven?",
+                             ["просто — пара вопросов, остальное сделаю сам", "расширенно — всё настраиваешь сам"],
+                             sel=mode, esc=True)
+            if mode is None:
+                if self.menu("quit", "выйти из установщика?", ["остаться", "выйти"], esc=True) == 1:
+                    return
+                mode = 0
+                continue
+            restored = self.restore()
+            if (self.simple if mode == 0 else self.advanced)(restored) != "mode":
+                return
+
+    def simple(self, restored=False):
+        screens = (self.who_screen, self.city_screen, self.software_screen, self.place_screen,
+                   self.summary_screen, self.install_screen)
+        step = screens.index(self.place_screen) if restored else 0
+        while step < len(screens):
+            if screens[step] == self.software_screen:
+                self.title = "программы"
+            result = screens[step]()
+            if result == "quit":
+                return
+            if result == "advanced":            # всё уже заполнено, можно пройтись и поправить
+                return self.advanced(False)
+            step += 1 if result == "next" else -1
+            if step < 0:
+                return "mode"
+
+    def advanced(self, restored=False):
         screens = (self.users_screen, self.timezone_screen, self.disks_screen, self.desktop_screen,
                    self.software_screen, self.aur_screen, self.review_screen,
                    self.install_screen)
         disks, review = screens.index(self.disks_screen), screens.index(self.review_screen)
         step = disks if restored else 0
-        if switched and restored:           # после смены ветки возвращаемся прямо на итоги
-            kept = cache.kept_disks(SWITCH, self.before)
-            if kept:
-                self.disks, step, restored = kept, review, False
         while step < len(screens):
             result = screens[step]()
             if result == "quit":
@@ -905,12 +1055,6 @@ class App(get.UI):
                 step, restored = review, False      # остальное уже известно
                 continue
             step = max(0, step + (1 if result == "next" else -1))
-
-
-def download(name, target):
-    shutil.rmtree(target, ignore_errors=True)
-    code, _ = get.run("git", "clone", "--depth", "1", "--branch", name, get.REPO, target, timeout=180)
-    return code == 0
 
 
 def console_messages(level=None, path="/proc/sys/kernel/printk"):
@@ -957,10 +1101,6 @@ def main():
         app.close()
         if printk:
             console_messages(printk)
-    if app.switch:                  # тот же запуск, но уже установщиком другой ветки
-        os.environ["ARVEN_SWITCHED"] = "1"
-        script = os.path.join(app.switch, "arven-install.py")
-        os.execv(sys.executable, [sys.executable, script] + sys.argv[1:])
     if not app.written:
         print("диски не изменены.")
     elif app.result:

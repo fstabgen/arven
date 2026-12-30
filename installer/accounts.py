@@ -42,6 +42,13 @@ def timezones(root=ZONEINFO):
     return ["UTC"]
 
 
+def known_zone(name, root=ZONEINFO):
+    """пояс есть в системе. в общем списке нет некоторых имён, например Europe/Amsterdam."""
+    if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}", name):
+        return False
+    return name == "UTC" or (root / name).is_file()
+
+
 def search(zones, query):
     query = query.strip().lower().replace(" ", "_")
     return [zone for zone in zones if query in zone.lower()]

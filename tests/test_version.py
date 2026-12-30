@@ -14,43 +14,36 @@ spec.loader.exec_module(ui)
 
 
 class Version(unittest.TestCase):
-    def switch(self, answers, current="stable", downloaded=True):
-        app = ui.App([], install=False)
-        app.menu = mock.Mock(side_effect=answers)
-        app.wait = mock.Mock(return_value=downloaded)
-        with mock.patch.object(ui.inst, "branch", return_value=current), \
-                mock.patch.object(ui.cache, "keep_disks"):
-            return app.switch_version(), app.switch, app.menu.call_count
+    """ветку установщика выбирают в get.py, до клонирования."""
 
-    def test_warning_can_be_refused(self):
-        for answer in (0, None):
-            self.assertEqual(self.switch([answer]), (False, None, 1))
+    def choose(self, answers, current="stable"):
+        screen = mock.Mock()
+        screen.menu = mock.Mock(side_effect=answers)
+        return ui.get.choose_branch(screen, current)
 
-    def test_main_after_warning(self):
-        switched, target, _ = self.switch([1])
-        self.assertTrue(switched)
-        self.assertTrue(target.endswith("repo-main"))
+    def test_main_needs_confirmation(self):
+        self.assertEqual(self.choose([1, 1]), "main")
+        self.assertEqual(self.choose([1, 0, 0]), "stable")
+        self.assertEqual(self.choose([1, None, None]), "stable")
 
-    def test_back_to_stable(self):
-        switched, target, _ = self.switch([1], current="main")
-        self.assertTrue(switched)
-        self.assertTrue(target.endswith("repo-stable"))
+    def test_escape_keeps_the_branch(self):
+        self.assertEqual(self.choose([None]), "stable")
+        self.assertEqual(self.choose([None], current="dev"), "dev")
 
-    def test_failed_download_asks_again(self):
-        self.assertEqual(self.switch([1, 0], downloaded=False), (False, None, 2))
+    def keys(self, *chunks):
+        with mock.patch.object(ui.get.termios, "tcgetattr"), mock.patch.object(ui.get.termios, "tcsetattr"), \
+                mock.patch.object(ui.get.tty, "setcbreak"), mock.patch("builtins.print"), \
+                mock.patch.object(ui.get.os, "read", side_effect=[chunk.encode() for chunk in chunks]):
+            return ui.get.wait_enter()
 
-    def test_other_branches_stay(self):
-        self.assertEqual(self.switch([], current="dev"), (False, None, 0))
+    def test_b_before_enter_asks_for_the_branch(self):
+        self.assertFalse(self.keys("\n"))
+        self.assertTrue(self.keys("b", "\n"))
+        self.assertTrue(self.keys("и\n"))
+        self.assertIsNone(self.keys(""))
 
-    def test_disk_plan_survives_the_switch(self):
-        disks = [{"path": "/dev/sda", "parts": [{"path": "/dev/sda1", "mount": "/"}]}]
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "switch.json")
-            ui.cache.keep_disks(path, disks, [{"path": "/dev/sda"}])
-            self.assertEqual(ui.cache.kept_disks(path, [{"path": "/dev/sda"}]), disks)
-            self.assertIsNone(ui.cache.kept_disks(path, [{"path": "/dev/sda"}]))     # один раз
-            ui.cache.keep_disks(path, disks, [{"path": "/dev/sda"}])
-            self.assertIsNone(ui.cache.kept_disks(path, [{"path": "/dev/sdb"}]))
+    def test_arrows_are_not_b(self):
+        self.assertFalse(self.keys("\x1b[B", "\x1b[[B", "\n"))
 
     def test_branch_of_a_clone(self):
         with tempfile.TemporaryDirectory() as folder:

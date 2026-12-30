@@ -214,7 +214,7 @@ def assign(disks, part, mount):
         part["format"] = None                    # в нём лежит сырой код GRUB, без файловой системы
     fs = fs_after(part)
     if mount == "/" and part["format"] not in ("ext4", "btrfs"):
-        part["format"] = "ext4"                  # корень всегда форматируется
+        part["format"] = "btrfs"                 # корень всегда форматируется; ext4 можно выбрать самому
     elif mount == "/home" and fs not in ("ext4", "btrfs"):
         part["format"] = "ext4"
     elif mount == "efi" and fs not in ("vfat", "fat32"):
@@ -446,6 +446,47 @@ def suggest(disks, bios=False):
 
 def snapshot(disks):
     return copy.deepcopy(disks)
+
+
+def choices(disks, bios=False):
+    """готовые варианты для простой установки: [(вид, диск, план)].
+
+    "empty" — пустой диск целиком, "free" — только свободное место рядом с тем, что есть,
+    "wipe" — стереть занятый диск. каждый вариант целиком помещается на своём диске;
+    сначала идут те, что ничего не удаляют.
+    """
+    safe, wipe = [], []
+    for number, disk in enumerate(disks):
+        if disk["busy"] or disk["removable"]:
+            continue
+        kinds = ["free" if disk["parts"] else "empty"] + (["wipe"] if disk["parts"] else [])
+        for kind in kinds:
+            alone = snapshot(disk)
+            if kind == "wipe":
+                new_table(alone, "dos" if bios and disk["size"] <= MBR_LIMIT else "gpt")
+            try:
+                done = suggest([alone], bios)[0]
+            except PlanError:
+                continue
+            plan = snapshot(disks)
+            plan[number] = done
+            (wipe if kind == "wipe" else safe).append((kind, done, plan))
+    safe.sort(key=lambda option: -sum(p["size"] for p in option[1]["parts"] if p["new"]))
+    return safe + wipe
+
+
+def pick_loader(disks, bios=False):
+    """GRUB на BIOS и когда на дисках остаётся другая система, иначе systemd-boot."""
+    if bios:
+        return "grub"
+    for disk in disks:
+        if disk["busy"] or disk["removable"]:
+            continue
+        for part in disk["parts"]:
+            kept = not part["new"] and not part["format"]
+            if kept and (part["mount"] == "efi" or part["fs"] in ("ntfs", "BitLocker", "ext4", "btrfs", "xfs")):
+                return "grub"
+    return "systemd-boot"
 
 
 def demo():

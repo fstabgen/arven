@@ -3,6 +3,7 @@
 порядок шагов взят из aster. пароли передаются только через stdin и в журнал не попадают.
 """
 import collections
+import json
 import os
 import re
 import shlex
@@ -31,8 +32,8 @@ NEEDED = ("lsblk", "sgdisk", "sfdisk", "wipefs", "partprobe", "udevadm", "mkfs.e
           "mkswap", "pacstrap", "genfstab", "arch-chroot", "curl")
 
 Plan = collections.namedtuple(
-    "Plan", "user host timezone passwords desktop wm loader aur chosen disks before bios source rollback",
-    defaults=(False,))
+    "Plan", "user host timezone passwords desktop wm loader aur chosen disks before bios source rollback city",
+    defaults=(False, ""))
 Step = collections.namedtuple("Step", "title func seconds fatal quick")
 
 # палитра текстовой консоли: зелёный (цвета 2 и 10) заменён на серый, чтобы «OK» от systemd не бросался в глаза
@@ -385,6 +386,11 @@ class Install:
         if branch(self.p.source) == "main":
             # иначе первое же обновление предложит «вернуться» на stable
             self.write(self.home + "/.config/arven/channel", "main\n")
+            self.own(self.home + "/.config")
+        config = self.home + "/.config/arven/settings.json"
+        # город из простой установки нужен погоде в «Пуске». свои настройки на сохранённом /home не трогаем
+        if self.p.city and self.p.desktop == "Arven Desktop" and not (self.r.real and os.path.exists(MNT + config)):
+            self.write(config, json.dumps({"version": 4, "launcher": {"city": self.p.city}}) + "\n")
             self.own(self.home + "/.config")
         try:
             self.as_user(share + "/bin/arven-pixdecor")
