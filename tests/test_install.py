@@ -151,7 +151,7 @@ class Iso(unittest.TestCase):
     def test_live_medium_hides_green_like_the_installed_system(self):
         entries = 0
         for path in (ROOT / "profile").rglob("*"):
-            if path.suffix not in (".conf", ".cfg"):
+            if path.suffix not in (".conf", ".cfg") or path.is_symlink():    # resolv.conf — ссылка в пустоту
                 continue
             for line in path.read_text(encoding="utf-8").splitlines():
                 if "archisobasedir=" in line:
