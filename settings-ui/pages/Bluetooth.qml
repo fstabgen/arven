@@ -75,6 +75,9 @@ ColumnLayout {
 
     RowLayout {
         visible: page.available
+        spacing: 12
+        Layout.leftMargin: 20
+        Layout.rightMargin: 8
         Text { text: "Bluetooth"; color: Style.text; font.pixelSize: 14; Layout.fillWidth: true }
         ArButton { text: "Искать 10 секунд"; enabled: page.powered; onClicked: page.run(["bluetoothctl", "--timeout", "10", "scan", "on"], "Ищу устройства…") }
         ArSwitch {
@@ -93,12 +96,14 @@ ColumnLayout {
             id: row
             required property var modelData
             width: ListView.view.width
-            height: 52
-            radius: Style.radius
+            height: 56
+            radius: 28
             color: Style.card
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 12
+                anchors.leftMargin: 20
+                anchors.rightMargin: 8      // как зазор над и под кнопкой
+                spacing: 12
                 Text {
                     text: row.modelData.name
                     textFormat: Text.PlainText

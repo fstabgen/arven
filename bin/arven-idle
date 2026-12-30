@@ -29,7 +29,7 @@ if lock and int(power["lock_min"]) > 0:
 if int(power["sleep_min"]) > 0:
     argv += ["timeout", str(int(power["sleep_min"]) * 60), "systemctl suspend"]
 if lock and power["lock_before_sleep"]:
-    argv += ["before-sleep", lock]
+    argv += ["before-sleep", "ARVEN_LOCK_INSTANT=1 " + lock]
 
 subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "swayidle"], check=False)
 if len(argv) > 2 and not flag.exists():

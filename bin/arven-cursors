@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Темы курсора.
+
+arven-cursors list            что есть (JSON) и картинки указателя в ~/.cache
+arven-cursors install ИМЯ     скачать Bibata в ~/.local/share/icons
+"""
+import hashlib
+import io
+import json
+import os
+import re
+import struct
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zlib
+from pathlib import Path
+
+HOME = Path.home()
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local" / "share")
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "arven" / "cursors"
+FOLDERS = (DATA / "icons", HOME / ".icons", Path("/usr/share/icons"))
+RELEASE = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/"
+# версия и контрольные суммы закреплены: чужой или подменённый архив не распакуется
+BIBATA = {
+    "Bibata-Modern-Classic": "7d3495864e5bbef02f5e77de760b2905903b63c71495a78ef6306d19a3b556d8",
+    "Bibata-Modern-Ice": "a68cae60c4dc706350e194ebc91c5fe48bc7bc9d59e119555834a2a7ee5078ef",
+    "Bibata-Modern-Amber": "58b7ac00ed3cb45acb6b917cb9807a553873f1cca5c91348c4abaebe638e5884",
+}
+SAFE = re.compile(r"[\w .+-]+")
+
+
+def picture(source):
+    """Самый крупный кадр не больше 96 точек из файла Xcursor в виде PNG."""
+    data = source.read_bytes()
+    if data[:4] != b"Xcur":
+        raise ValueError("это не курсор")
+    start, _, count = struct.unpack_from("<III", data, 4)
+    frames = [struct.unpack_from("<III", data, start + 12 * i) for i in range(count)]
+    images = [(size, at) for kind, size, at in frames if kind == 0xFFFD0002]
+    fitting = [item for item in images if item[0] <= 96] or images
+    _, at = max(fitting, key=lambda item: item[0])
+    width, height = struct.unpack_from("<II", data, at + 16)
+    if not 0 < width <= 512 or not 0 < height <= 512:
+        raise ValueError("странный размер курсора")
+    pixels = data[at + 36:at + 36 + width * height * 4]
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            b, g, r, a = pixels[(y * width + x) * 4:(y * width + x) * 4 + 4]
+            # в файле цвета умножены на прозрачность, в PNG нет
+            rows += bytes(min(255, c * 255 // a) if a else 0 for c in (r, g, b)) + bytes((a,))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    head = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b"")
+
+
+def title(name):
+    return name.replace("_cursors", "").replace("_", " ").replace("-", " ").strip().title()
+
+
+def themes():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    found = {}
+    for folder in FOLDERS:
+        for theme in sorted(folder.glob("*")):
+            name = theme.name
+            if name in found or not SAFE.fullmatch(name):
+                continue
+            for pointer in ("left_ptr", "default"):
+                try:
+                    image = CACHE / f"{name}.png"
+                    image.write_bytes(picture(theme / "cursors" / pointer))
+                    found[name] = {"name": name, "title": title(name), "file": str(image), "installed": True}
+                    break
+                except (OSError, ValueError, struct.error):
+                    continue
+    for name in BIBATA:
+        found.setdefault(name, {"name": name, "title": title(name), "file": "", "installed": False})
+    return sorted(found.values(), key=lambda item: item["title"])
+
+
+def install(name):
+    if name not in BIBATA:
+        sys.exit("Такой темы в списке нет")
+    with urllib.request.urlopen(RELEASE + name + ".tar.xz", timeout=60) as reply:
+        archive = reply.read(64 * 1024 * 1024)
+    if hashlib.sha256(archive).hexdigest() != BIBATA[name]:
+        sys.exit("Контрольная сумма не сошлась, ничего не установлено")
+    target = DATA / "icons"
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as tar, tempfile.TemporaryDirectory(dir=target) as temp:
+        tar.extractall(temp, filter="data")
+        os.replace(Path(temp) / name, target / name)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["list"]:
+        print(json.dumps(themes(), ensure_ascii=False))
+    elif len(sys.argv) == 3 and sys.argv[1] == "install":
+        try:
+            install(sys.argv[2])
+        except OSError as error:
+            sys.exit(f"Не получилось скачать: {error}")
+    else:
+        sys.exit(__doc__)

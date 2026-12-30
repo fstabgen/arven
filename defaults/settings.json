@@ -28,6 +28,8 @@
     "logo": true,
     "dark": true,
     "matugen": true,
+    "cursor": "",
+    "cursor_size": 24,
     "switcher": true,
     "hide_empty": true,
     "switch_ms": 400

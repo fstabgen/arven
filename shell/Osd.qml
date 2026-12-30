@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -53,43 +54,63 @@ Scope {
     Loader {
         active: root.shown
         sourceComponent: PanelWindow {
+            readonly property var panel: root.shell.settings.panel
             anchors { bottom: true }
-            margins { bottom: 24 }
-            implicitWidth: 280
-            implicitHeight: 56
+            margins { bottom: panel.position === "top" ? 24 : panel.height + 24 }
+            // не занимает места, поэтому окна под ним не сдвигаются
+            exclusionMode: ExclusionMode.Ignore
+            implicitWidth: 340
+            implicitHeight: 64
             color: "transparent"
             WlrLayershell.layer: WlrLayer.Overlay
             mask: Region {}
 
             Rectangle {
                 anchors.fill: parent
-                radius: 18
+                radius: 32
                 color: Style.bg
-                border.width: 1
-                border.color: Style.line
-                Text { x: 18; y: 10; text: root.title; color: Style.text; font.pixelSize: 13 }
-                Text {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 18
-                    y: 10
-                    text: Math.round(root.value * 100) + "%"
-                    color: Style.muted
-                    font.pixelSize: 13
-                }
+
                 Rectangle {
-                    x: 18
-                    y: 36
-                    width: parent.width - 36
-                    height: 6
-                    radius: 3
+                    id: track
+                    x: 8
+                    y: 8
+                    width: parent.width - 80
+                    height: 48
+                    radius: 24
                     color: Style.card
                     Rectangle {
-                        width: parent.width * root.value
-                        height: parent.height
-                        radius: 3
+                        width: 48 + (parent.width - 48) * root.value
+                        height: 48
+                        radius: 24
                         color: Style.accent
-                        Behavior on width { NumberAnimation { duration: 100 } }
+                        Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     }
+                    Shape {      // значок внутри заливки: динамик или солнце
+                        x: 12
+                        y: 12
+                        width: 24
+                        height: 24
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: Style.onAccent
+                            strokeWidth: 2
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            joinStyle: ShapePath.RoundJoin
+                            PathSvg {
+                                path: root.title === "Яркость" ? "M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19"
+                                    : root.title === "Без звука" ? "M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6"
+                                    : "M4 9h4l5-4v14l-5-4H4zM16 9q3 3 0 6M18.500 6.500q5 5.500 0 11"
+                            }
+                        }
+                    }
+                }
+                Text {
+                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    text: Math.round(root.value * 100)
+                    color: Style.text
+                    font.pixelSize: 20
+                    font.weight: Font.Bold
                 }
             }
         }

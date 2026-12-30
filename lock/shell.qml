@@ -1,8 +1,10 @@
 //@ pragma Env QT_QUICK_CONTROLS_STYLE = Basic
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pam
+import "ui"
 
 // Экран блокировки Arven. Запускается только через bin/arven-lock.
 // ВАЖНО: если процесс умрёт, не сняв блокировку, композитор оставит экран закрытым.
@@ -16,6 +18,43 @@ ShellRoot {
     property string error: ""
     property bool checking: false
     property bool opened: false         // пароль подошёл, доигрываем анимацию
+
+    // перед сном (и без анимаций) блокируем сразу, без вступления
+    readonly property bool instant: Quickshell.env("ARVEN_LOCK_INSTANT") === "1"
+    property bool engaged: false        // сессия должна быть заблокирована
+    property bool introRunning: false
+    property bool veiled: false         // поверх рабочего стола висит размытие
+    property real keyOpen: 0
+    property real veilOpacity: 1
+
+    // снимки экранов для размытия; только в личном каталоге сессии
+    readonly property string shots: Quickshell.env("XDG_RUNTIME_DIR")
+    function shot(screen) { return shots ? shots + "/arven-lock-" + screen + ".ppm" : "" }
+    function forget() {
+        if (shots) Quickshell.execDetached(["sh", "-c", 'rm -f "$1"/arven-lock-*.ppm', "sh", shots])
+    }
+
+    function engage() {
+        if (preview || opened) return
+        engaged = true
+    }
+    function startIntro() {
+        if (introRunning || engaged) return
+        if (instant) { engage(); return }
+        introRunning = true
+        introTime.restart()
+    }
+
+    Process {
+        id: grab
+        running: root.shots !== ""
+        command: ["sh", "-c", 'dir=$1; shift; for o in "$@"; do timeout 1 grim -t ppm -o "$o" "$dir/arven-lock-$o.ppm"; done',
+                  "sh", root.shots].concat(Quickshell.screens.map(screen => screen.name))
+        onExited: root.startIntro()
+    }
+    // блокировка не зависит ни от снимка, ни от анимации: их отсчитывают таймеры
+    Timer { interval: root.instant ? 250 : 500; running: true; onTriggered: root.startIntro() }
+    Timer { id: introTime; interval: 1200; onTriggered: root.engage() }
 
     function submit() {
         if (checking || opened || buffer === "") return
@@ -48,7 +87,7 @@ ShellRoot {
                 root.opened = true
                 // сторожу: вышли по паролю, поднимать запасной замок не надо
                 if (!root.preview) Quickshell.execDetached(["touch", Quickshell.env("ARVEN_LOCK_DONE")])
-                leave.restart()
+                unlocking.restart()
             } else {
                 root.fail("не тот пароль · проверьте раскладку")
             }
@@ -65,36 +104,113 @@ ShellRoot {
         }
     }
 
+    // замок открывается → сессия разблокируется → размытие тает над столом
+    SequentialAnimation {
+        id: unlocking
+        ScriptAction { script: root.veiled = true }
+        PauseAnimation { duration: 150 }
+        NumberAnimation { target: root; property: "keyOpen"; to: 1; duration: 420; easing.type: Easing.OutBack }
+        PauseAnimation { duration: 250 }
+        ScriptAction { script: root.engaged = false }
+        NumberAnimation { target: root; property: "veilOpacity"; to: 0; duration: 550; easing.type: Easing.InOutSine }
+    }
+    // выход по таймеру: даже если анимация не идёт, блокировка снимется
     Timer {
-        id: leave
-        interval: 420
+        interval: 1700
+        running: root.opened
         onTriggered: {
-            lock.locked = false
+            root.engaged = false
+            root.forget()
             Qt.quit()
+        }
+    }
+
+    // экран блокировки падает сверху на цвет планеты
+    component Falling: Rectangle {
+        property string screenName: ""
+        color: root.instant ? Style.bg : Style.accent
+        LockSurface {
+            width: parent.width
+            height: parent.height
+            context: root
+            property real drop: root.instant ? 0 : 1
+            y: -drop * height
+            NumberAnimation on drop { running: !root.instant; to: 0; duration: 480; easing.type: Easing.OutCubic }
+        }
+        Veil {
+            anchors.fill: parent
+            visible: opacity > 0
+            opacity: root.veiled ? 1 : 0
+            open: root.keyOpen
+            picture: root.veiled && root.shot(screenName) ? "file://" + root.shot(screenName) : ""
+            Behavior on opacity { NumberAnimation { duration: 140 } }
         }
     }
 
     WlSessionLock {
         id: lock
-        locked: !root.preview
+        locked: root.engaged
         // arven-lock ждёт эту метку: только после неё можно засыпать
-        onSecureChanged: if (secure) Quickshell.execDetached(["touch", Quickshell.env("ARVEN_LOCK_MARK")])
+        onSecureChanged: if (secure) {
+            root.introRunning = false
+            Quickshell.execDetached(["touch", Quickshell.env("ARVEN_LOCK_MARK")])
+        }
 
         WlSessionLockSurface {
+            id: surface
             color: "black"
-            LockSurface { anchors.fill: parent; context: root }
+            Falling { anchors.fill: parent; screenName: surface.screen ? surface.screen.name : "" }
         }
     }
 
+    // поверх рабочего стола: вступление до блокировки и размытие после неё
+    Variants {
+        model: !root.preview && (root.introRunning || root.veiled) ? Quickshell.screens : []
+
+        PanelWindow {
+            required property var modelData
+            screen: modelData
+            anchors { left: true; right: true; top: true; bottom: true }
+            exclusionMode: ExclusionMode.Ignore
+            color: "transparent"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: root.introRunning ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+            Loader {
+                anchors.fill: parent
+                active: root.introRunning
+                sourceComponent: Intro {}
+            }
+            Veil {
+                anchors.fill: parent
+                visible: root.veiled
+                opacity: root.veilOpacity
+                open: root.keyOpen
+                picture: root.veiled && root.shot(modelData.name) ? "file://" + root.shot(modelData.name) : ""
+            }
+        }
+    }
+
+    // проба в окне: те же три сцены, но ничего не блокируется
     LazyLoader {
         active: root.preview
         FloatingWindow {
+            id: window
             title: "Arven Lock"
             implicitWidth: 900
             implicitHeight: 640
             color: "black"
             onClosed: Qt.quit()
-            LockSurface { anchors.fill: parent; context: root }
+
+            property bool landed: false
+            Timer { interval: 1200; running: true; onTriggered: window.landed = true }
+            Loader { anchors.fill: parent; active: !window.landed; sourceComponent: Intro {} }
+            Loader {
+                anchors.fill: parent
+                active: window.landed
+                sourceComponent: Falling { screenName: Quickshell.screens.length ? Quickshell.screens[0].name : "" }
+            }
         }
     }
+
 }

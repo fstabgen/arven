@@ -66,11 +66,15 @@ ScrollView {
                 border.color: Style.soft
                 Text {
                     anchors.centerIn: parent
-                    text: "︽\narven"
+                    width: parent.width - 40
                     horizontalAlignment: Text.AlignHCenter
+                    text: page.info.host || "Arven"
+                    textFormat: Text.PlainText
                     color: Style.accent
-                    font.pixelSize: 34
-                    font.letterSpacing: 4
+                    font.pixelSize: 36
+                    font.weight: Font.Bold
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 16
                 }
             }
             Rectangle {      // корпус ноутбука
@@ -84,14 +88,6 @@ ScrollView {
             }
             Rectangle { visible: !page.laptop; anchors { top: screen.bottom; horizontalCenter: parent.horizontalCenter } width: 24; height: 24; color: Style.hover }
             Rectangle { visible: !page.laptop; anchors { bottom: parent.bottom; bottomMargin: -10; horizontalCenter: parent.horizontalCenter } width: 120; height: 10; radius: 5; color: Style.hover }
-        }
-
-        Text {
-            Layout.alignment: Qt.AlignHCenter
-            text: page.info.host || "Arven"
-            color: Style.text
-            font.pixelSize: 24
-            font.weight: Font.Bold
         }
 
         GridLayout {

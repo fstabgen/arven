@@ -10,6 +10,8 @@ set -euo pipefail
 folder="$HOME/Pictures/Screenshots"
 temp="${XDG_RUNTIME_DIR:-/tmp}/arven-shot"
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
+# миниатюра снимка служит значком уведомления
+told() { notify-send -a Arven -h "string:image-path:file://$1" "Снимок экрана" "$(basename "$1"): сохранён и скопирован" || true; }
 new_file() { mkdir -p "$folder"; echo "$folder/$(date +%F_%H-%M-%S).png"; }
 
 case "${1:-}" in
@@ -17,6 +19,7 @@ case "${1:-}" in
         file=$(new_file)
         grim "$file"
         wl-copy --type image/png < "$file"
+        told "$file"
         ;;
     grab)
         mkdir -p -m 700 "$temp"
@@ -28,9 +31,11 @@ case "${1:-}" in
         magick "$2" -crop "$3" +repage "$file"
         if [[ $4 == edit ]]; then
             wl-copy --type image/png < "$file"
+            told "$file"
             satty --filename "$file" --output-filename "$file" --copy-command wl-copy
         else
             wl-copy --type image/png < "$file"
+            told "$file"
         fi
         ;;
     *)
@@ -40,6 +45,7 @@ case "${1:-}" in
             file=$(new_file)
             grim -g "$area" "$file"
             wl-copy --type image/png < "$file"
+            told "$file"
         fi
         ;;
 esac

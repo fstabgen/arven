@@ -32,6 +32,7 @@ ShellRoot {
             { group: "Обои", path: "desktop.background", label: "Цвет фона", type: "color" },
             { group: "Цвета", path: "desktop.matugen", label: "Цвета из обоев (matugen)", type: "bool" }
         ] },
+        { category: "Оформление", title: "Курсор", icon: "M6 3l13 10h-7l-3 7z", page: "Cursor.qml", fields: [] },
         { category: "Оформление", title: "Окна", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
             { group: "Форма", path: "windows.rounded", label: "Скруглённые углы окон", type: "bool" },
             { group: "Форма", path: "windows.corner_radius", label: "Радиус скругления", type: "int", from: 0, to: 20 },

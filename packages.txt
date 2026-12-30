@@ -43,6 +43,8 @@ dconf
 xdg-utils
 papirus-icon-theme
 libnotify
+capitaine-cursors
+adwaita-cursors
 nano
 pciutils
 wlr-randr

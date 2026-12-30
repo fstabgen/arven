@@ -82,7 +82,7 @@ ColumnLayout {
             readonly property bool open: page.chosen === modelData.ssid
             width: ListView.view.width
             height: content.implicitHeight + 16
-            radius: Style.radius
+            radius: 28
             color: Style.card
 
             ColumnLayout {
@@ -90,8 +90,10 @@ ColumnLayout {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.margins: 12
+                anchors.leftMargin: 20
+                anchors.rightMargin: 8
                 RowLayout {
+                    spacing: 12
                     Text {
                         text: row.modelData.ssid
                         textFormat: Text.PlainText

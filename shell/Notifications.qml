@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
@@ -14,7 +15,7 @@ Scope {
     NotificationServer {
         id: server
         bodySupported: true
-        actionsSupported: true
+        actionsSupported: true      // только действие по щелчку, кнопок нет
         imageSupported: true
         onNotification: notification => {
             if (!root.quiet || notification.urgency === NotificationUrgency.Critical)
@@ -40,18 +41,33 @@ Scope {
                 Repeater {
                     // не больше четырёх самых новых
                     model: server.trackedNotifications.values.slice(-4)
-                    Rectangle {
+                    ClippingRectangle {
                         id: card
                         required property var modelData
                         readonly property bool critical: modelData.urgency === NotificationUrgency.Critical
+                        // своя картинка, иначе значок программы; пусто — нарисуем колокольчик
                         readonly property string picture: modelData.image
-                            || Quickshell.iconPath(modelData.appIcon || modelData.desktopEntry || "dialog-information", "dialog-information")
+                            || (modelData.appIcon || modelData.desktopEntry
+                                ? Quickshell.iconPath(modelData.appIcon || modelData.desktopEntry, true) : "")
+                        // фигура на фоне: у каждого уведомления своя, но не меняется при перерисовке
+                        readonly property int shape: modelData.id % 4
                         width: cards.width
-                        implicitHeight: content.implicitHeight + 24
-                        radius: 14
+                        implicitHeight: Math.max(80, content.implicitHeight + 32)
+                        radius: 28
                         color: Style.bg
-                        border.width: 1
-                        border.color: critical ? "#BF616A" : Style.line
+                        border.width: critical ? 2 : 0
+                        border.color: Style.danger
+
+                        Rectangle {
+                            width: 110
+                            height: 110
+                            x: card.width - 78
+                            y: card.shape % 2 ? -36 : card.height - 70
+                            radius: [55, 34, 18, 44][card.shape]
+                            rotation: [0, 20, 45, -15][card.shape]
+                            color: card.critical ? Style.danger : Style.accent
+                            opacity: 0.14
+                        }
 
                         // время от программы приходит в миллисекундах, 0 и -1 значат «на наше усмотрение»
                         Timer {
@@ -64,57 +80,73 @@ Scope {
                             id: hover
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: {
-                                const action = card.modelData.actions.find(item => item.identifier === "default")
-                                if (action) action.invoke()
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                // левая открывает программу, правая просто закрывает
+                                if (mouse.button === Qt.LeftButton) {
+                                    const action = card.modelData.actions.find(item => item.identifier === "default")
+                                    if (action) action.invoke()
+                                }
                                 card.modelData.dismiss()
                             }
                         }
-                        Row {
+                        Rectangle {
+                            id: badge
+                            x: 16
+                            y: 16
+                            width: 48
+                            height: 48
+                            radius: 18
+                            color: Style.soft
+                            IconImage {
+                                anchors.centerIn: parent
+                                visible: card.picture !== ""
+                                implicitSize: 32
+                                source: card.picture
+                            }
+                            Shape {
+                                anchors.centerIn: parent
+                                visible: card.picture === ""
+                                width: 24
+                                height: 24
+                                preferredRendererType: Shape.CurveRenderer
+                                ShapePath {
+                                    strokeColor: Style.accent
+                                    strokeWidth: 2
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg { path: "M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4" }
+                                }
+                            }
+                        }
+                        Column {
                             id: content
-                            x: 12
-                            y: 12
-                            width: parent.width - 24
-                            spacing: 12
-                            IconImage { implicitSize: 36; source: card.picture }
-                            Column {
-                                width: parent.width - 48
-                                spacing: 4
-                                Text {
-                                    width: parent.width
-                                    text: card.modelData.summary || card.modelData.appName
-                                    textFormat: Text.PlainText
-                                    color: Style.text
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                }
-                                Text {
-                                    width: parent.width
-                                    visible: text !== ""
-                                    text: card.modelData.body
-                                    textFormat: Text.PlainText
-                                    color: Style.muted
-                                    font.pixelSize: 13
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 5
-                                    elide: Text.ElideRight
-                                }
-                                Flow {
-                                    width: parent.width
-                                    spacing: 4
-                                    Repeater {
-                                        model: card.modelData.actions.filter(item => item.identifier !== "default")
-                                        ArButton {
-                                            required property var modelData
-                                            text: modelData.text
-                                            implicitHeight: 28
-                                            onClicked: modelData.invoke()
-                                        }
-                                    }
-                                }
+                            x: 76
+                            y: 16
+                            width: parent.width - 96
+                            spacing: 4
+                            Text {
+                                width: parent.width
+                                text: card.modelData.summary || card.modelData.appName
+                                textFormat: Text.PlainText
+                                color: Style.text
+                                font.pixelSize: 14
+                                font.weight: Font.Bold
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                visible: text !== ""
+                                text: card.modelData.body
+                                textFormat: Text.PlainText
+                                color: Style.muted
+                                font.pixelSize: 13
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 5
+                                elide: Text.ElideRight
                             }
                         }
                     }

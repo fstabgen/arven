@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 
 // Режим питания: чем быстрее, тем толще ползунок и живее жидкость.
 Item {
@@ -9,104 +10,108 @@ Item {
     implicitHeight: 84
     implicitWidth: 320
 
-    readonly property real share: level / 2
+    property real pos: 1           // положение кружка, пока тянут — любое
     property real phase: 0
-    onPhaseChanged: liquid.requestPaint()
+    onLevelChanged: if (!area.pressed) pos = level
+    Component.onCompleted: pos = level
+    Behavior on pos { enabled: !area.pressed; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+
+    // толщина зависит только от положения, а середина всегда на одной высоте
+    readonly property real thick: pos <= 1 ? 8 + 22 * pos : 30 + 22 * (pos - 1)
+    readonly property real middle: 30
+    readonly property real travel: width - 30
+    readonly property real knob: 15 + travel * pos / (count - 1)
 
     Timer {
         interval: 33
         repeat: true
-        running: root.visible && root.level > 0
-        onTriggered: root.phase += root.level === 2 ? 0.34 : 0.09
+        running: root.visible && root.pos > 0.05
+        onTriggered: root.phase += 0.08 + 0.26 * Math.max(0, root.pos - 1)
     }
 
-    Item {
-        id: track
+    Rectangle {
+        y: root.middle - height / 2
         width: parent.width
-        height: [8, 30, 52][root.level]
-        y: 28 - height / 2
-        Behavior on height { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
-        onHeightChanged: liquid.requestPaint()
-
-        Rectangle { anchors.fill: parent; radius: height / 2; color: Style.field }
-        Canvas {
-            id: liquid
-            anchors.fill: parent
-            visible: root.level > 0
-            onPaint: {
-                const c = getContext("2d")
-                c.reset()
-                if (root.level === 0) return
-                const r = height / 2, fast = root.level === 2
-                const end = Math.max(height, width * root.level / (root.count - 1))
-                c.beginPath()
-                c.roundedRect(0, 0, width, height, r, r)
-                c.clip()
-                // два слоя волн; волна бежит по поверхности
-                for (let layer = 0; layer < 2; layer++) {
-                    c.globalAlpha = layer ? 1 : 0.45
-                    c.fillStyle = Style.accent
-                    c.beginPath()
-                    c.moveTo(0, height)
-                    for (let x = 0; x <= end; x += 4) {
-                        const amp = height * (fast ? 0.16 : 0.09)
-                        c.lineTo(x, height * (layer ? 0.3 : 0.18) + amp * Math.sin(x / 22 - root.phase * (layer ? 1 : 1.4) + layer * 2))
-                    }
-                    c.lineTo(end, height)
-                    c.fill()
-                }
-                if (!fast) return
-                // «ветер»: штрихи летят сквозь жидкость
-                c.globalAlpha = 0.7
-                c.strokeStyle = Style.onAccent
-                c.lineWidth = 2
-                c.lineCap = "round"
-                for (let i = 0; i < 9; i++) {
-                    const len = 18 + (i % 3) * 14
-                    const x = ((root.phase * (34 + i % 4 * 9) + i * 97) % (width + len)) - len
-                    const y = height * (0.36 + (i % 5) * 0.12)
-                    c.beginPath()
-                    c.moveTo(x, y)
-                    c.lineTo(x + len, y)
-                    c.stroke()
+        height: root.thick
+        radius: height / 2
+        color: Style.field
+    }
+    Rectangle {
+        id: fill
+        y: root.middle - height / 2
+        width: Math.min(parent.width, root.knob + height / 2)
+        height: root.thick
+        radius: height / 2
+        color: Style.accent
+    }
+    Shape {      // блик-волна внутри жидкости
+        visible: root.thick > 16
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: "transparent"
+            fillColor: Qt.alpha(Style.onAccent, 0.22)
+            PathSvg {
+                path: {
+                    const left = fill.height / 2, right = Math.max(left, root.knob)
+                    let d = "M" + left + " " + root.middle
+                    for (let x = left; x <= right; x += 6)
+                        d += " L" + x + " " + (root.middle + root.thick * 0.16 * Math.sin(x / 22 - root.phase))
+                    return d + " L" + right + " " + (root.middle + root.thick * 0.36) + " L" + left + " " + (root.middle + root.thick * 0.36) + " Z"
                 }
             }
+        }
+    }
+    Repeater {      // «ветер»
+        model: 8
+        Rectangle {
+            required property int index
+            readonly property real run: Math.max(1, root.knob - 60)
+            opacity: Math.max(0, root.pos - 1) * 0.8
+            visible: opacity > 0
+            width: 14 + (index % 3) * 10
+            height: 2
+            radius: 1
+            color: Style.onAccent
+            x: 16 + (root.phase * (26 + index % 4 * 7) + index * 83) % run
+            y: root.middle + root.thick * (-0.3 + (index % 5) * 0.15)
         }
     }
     Rectangle {
         width: 30
         height: 30
         radius: area.pressed ? 10 : 15
-        y: 28 - height / 2
-        x: (root.width - width) * root.level / (root.count - 1)
+        x: root.knob - 15
+        y: root.middle - 15
         color: Style.text
         border.width: 4
         border.color: Style.accent
-        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
     }
     MouseArea {
         id: area
         width: parent.width
-        height: 56
-        function pick(x) {
-            const next = Math.max(0, Math.min(root.count - 1, Math.round(x / width * (root.count - 1))))
+        height: 60
+        preventStealing: true      // иначе прокрутка страницы отнимает перетаскивание
+        function follow(x) { root.pos = Math.max(0, Math.min(1, (x - 15) / root.travel)) * (root.count - 1) }
+        onPressed: mouse => follow(mouse.x)
+        onPositionChanged: mouse => follow(mouse.x)
+        onReleased: {
+            const next = Math.round(root.pos)
+            root.pos = next
             if (next !== root.level) root.picked(next)
         }
-        onPressed: mouse => pick(mouse.x)
-        onPositionChanged: mouse => pick(mouse.x)
+        onCanceled: root.pos = root.level
     }
     Repeater {
         model: ["тихий", "обычный", "быстрый"].slice(0, root.count)
         Text {
             required property string modelData
             required property int index
-            y: 64
+            y: 66
             x: (root.width - width) * index / (root.count - 1)
             text: modelData
-            color: root.level === index ? Style.accent : Style.muted
+            color: Math.round(root.pos) === index ? Style.accent : Style.muted
             font.pixelSize: 13
-            font.weight: root.level === index ? Font.Bold : Font.Normal
+            font.weight: Math.round(root.pos) === index ? Font.Bold : Font.Normal
         }
     }
-    onLevelChanged: liquid.requestPaint()
 }

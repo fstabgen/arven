@@ -201,6 +201,7 @@ def build(s):
             "mouse_accel_profile": one_line(s["mouse"]["accel_profile"]),
             "natural_scroll": str(bool(s["mouse"]["natural_scroll_touchpad"])).lower(),
             "disable_touchpad_while_typing": "false",
+            **cursor_input(desk),
         },
         "idle": {"dpms_timeout": off * 60 if off > 0 else -1},
         "move": {"activate": "<super> BTN_LEFT", "enable_snap": "true"},
@@ -413,7 +414,15 @@ def seed():
             write(target, (ROOT / "defaults" / name).read_text(encoding="utf-8"))
 
 
-def theme(dark):
+def cursor_input(desk):
+    """Пустое имя темы значит «оставить системную»."""
+    name, size = str(desk.get("cursor", "")), int(desk.get("cursor_size", 24))
+    if not re.fullmatch(r"[\w .+-]*", name) or not 16 <= size <= 96:
+        sys.exit("desktop.cursor: странное имя темы или размер не от 16 до 96")
+    return {"cursor_theme": name, "cursor_size": size} if name else {}
+
+
+def theme(dark, cursor=None):
     """Тёмный или светлый вид программ GTK и Qt. Остальное в их настройках не трогаем."""
     for folder in ("gtk-3.0", "gtk-4.0"):
         path = CONFIG.parent / folder / "settings.ini"
@@ -428,13 +437,18 @@ def theme(dark):
         ini.set("Settings", "gtk-application-prefer-dark-theme", "1" if dark else "0")
         if folder == "gtk-3.0":
             ini.set("Settings", "gtk-theme-name", "Adwaita-dark" if dark else "Adwaita")
+        if cursor:
+            ini.set("Settings", "gtk-cursor-theme-name", cursor["cursor_theme"])
+            ini.set("Settings", "gtk-cursor-theme-size", str(cursor["cursor_size"]))
         out = io.StringIO()
         ini.write(out, space_around_delimiters=False)
         path.parent.mkdir(parents=True, exist_ok=True)
         write(path, out.getvalue())
     # libadwaita (Nautilus и другие) и порталы смотрят сюда
     for key, value in (("color-scheme", "prefer-dark" if dark else "default"),
-                       ("gtk-theme", "Adwaita-dark" if dark else "Adwaita")):
+                       ("gtk-theme", "Adwaita-dark" if dark else "Adwaita"),
+                       *([("cursor-theme", cursor["cursor_theme"]), ("cursor-size", str(cursor["cursor_size"]))]
+                         if cursor else [])):
         try:
             subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", key, value],
                            capture_output=True, timeout=10, check=False)
@@ -489,7 +503,7 @@ def main():
     portals.mkdir(exist_ok=True)
     write(portals / "arven-portals.conf", PORTALS)
     seed()
-    theme(bool(settings["desktop"]["dark"]))
+    theme(bool(settings["desktop"]["dark"]), cursor_input(settings["desktop"]))
     apps_menu()
     # внутри сессии новые значения сна применяются сразу
     if save and os.environ.get("WAYLAND_DISPLAY"):

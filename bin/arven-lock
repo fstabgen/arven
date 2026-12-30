@@ -18,6 +18,10 @@ flock -n "$run/arven-lock" true || exit 0
 ARVEN_LOCK_MARK="$run/arven-locked"
 ARVEN_LOCK_DONE="$run/arven-unlocked"
 export ARVEN_LOCK_MARK ARVEN_LOCK_DONE
+# анимации выключены в настройках: тоже без вступления
+if grep -A2 '"animations"' "${XDG_CONFIG_HOME:-$HOME/.config}/arven/settings.json" 2>/dev/null | grep -q '"enabled": *false'; then
+    export ARVEN_LOCK_INSTANT=1
+fi
 rm -f "$ARVEN_LOCK_MARK" "$ARVEN_LOCK_DONE"
 # сторож: если наш экран закрыл сессию и умер, не приняв пароль, поверх встаёт swaylock
 guard='quickshell -p "$1"

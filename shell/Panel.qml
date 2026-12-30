@@ -60,6 +60,8 @@ PanelWindow {
 
     // высота капсул внутри панели
     readonly property int chip: options.height - 8
+    // на прозрачной панели плотные капсулы выглядят пятнами, поэтому они прозрачнее самой панели
+    function glass(color) { return Qt.alpha(color, alpha < 1 ? color.a * alpha * 0.7 : color.a) }
 
     // общая капсула MD3: слой состояния и смена формы при нажатии
     component Pill: Rectangle {
@@ -74,7 +76,7 @@ PanelWindow {
         implicitWidth: panel.chip
         implicitHeight: panel.chip
         radius: area.pressed ? 10 : height / 2
-        color: active ? Style.accent : base
+        color: active ? Style.accent : panel.glass(base)
         Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         Behavior on color { ColorAnimation { duration: 150 } }
         Behavior on implicitWidth { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
@@ -343,7 +345,7 @@ PanelWindow {
             implicitWidth: line.implicitWidth + 16
             implicitHeight: panel.chip
             radius: height / 2
-            color: Style.card
+            color: panel.glass(Style.card)
             Row {
                 id: line
                 x: 3
@@ -375,7 +377,7 @@ PanelWindow {
             implicitWidth: icons.width + 20
             implicitHeight: panel.chip
             radius: height / 2
-            color: Style.card
+            color: panel.glass(Style.card)
             Row {
                 id: icons
                 anchors.centerIn: parent

@@ -257,13 +257,4 @@ Item {
         }
     }
 
-    // пароль подошёл: акцент заливает экран
-    Rectangle {
-        anchors.centerIn: parent
-        width: surface.context.opened ? surface.width * 2.4 : 0
-        height: width
-        radius: width / 2
-        color: Style.accent
-        Behavior on width { NumberAnimation { duration: 420; easing.type: Easing.InCubic } }
-    }
 }

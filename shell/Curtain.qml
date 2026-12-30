@@ -10,6 +10,11 @@ Scope {
 
     function run(name) {
         if (action) return
+        // у блокировки своё вступление: вторая планета поверх не нужна
+        if (name === "lock") {
+            Quickshell.execDetached(["sh", "-c", shell.settings.apps.lock])
+            return
+        }
         action = name
         act.restart()
     }
