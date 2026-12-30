@@ -18,6 +18,24 @@ apply, night = load("arven-apply"), load("arven-night")
 DEFAULTS = json.loads((ROOT / "defaults" / "settings.json").read_text(encoding="utf-8"))
 
 
+class Upgrade(unittest.TestCase):
+    OLD = "swaylock -f -c 1E222A"
+
+    def test_old_default_lock_is_replaced_once(self):
+        user = {"version": 3, "apps": {"lock": self.OLD}}
+        apply.upgrade(user)
+        self.assertEqual(user["apps"]["lock"], "arven-lock")
+        self.assertEqual(user["version"], 4)
+        user["apps"]["lock"] = self.OLD             # выбрали swaylock сами
+        apply.upgrade(user)
+        self.assertEqual(user["apps"]["lock"], self.OLD)
+
+    def test_very_old_settings_still_upgrade(self):
+        user = {"panel": {"mode": "gnome", "left": "launcher workspaces windows"}}
+        apply.upgrade(user)
+        self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 4})
+
+
 class Config(unittest.TestCase):
     def test_new_keys_in_wayfire_ini(self):
         text = apply.build(json.loads(json.dumps(DEFAULTS)))

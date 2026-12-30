@@ -379,15 +379,14 @@ def upgrade(user):
     panel = user.get("panel", {})
     if panel.get("mode") == "gnome":
         panel["mode"] = "dock"
-    # вместо swaylock по умолчанию теперь свой экран; своё значение не трогаем
+    # вместо swaylock по умолчанию теперь свой экран. меняем один раз: выбранное позже не трогаем
     apps = user.get("apps", {})
-    if apps.get("lock") == "swaylock -f -c 1E222A":
+    if version < 4 and apps.get("lock") == "swaylock -f -c 1E222A":
         apps["lock"] = "arven-lock"
-    if version < 3:
-        # столы с панели убраны, на их месте док
-        if panel.get("left") == "launcher workspaces windows":
-            del panel["left"]
-        user["version"] = 3
+    # столы с панели убраны, на их месте док
+    if version < 3 and panel.get("left") == "launcher workspaces windows":
+        del panel["left"]
+    user["version"] = max(version, 4)
     if version >= 2:
         return
     if panel.get("center") == "clock" and panel.get("right") == "tray volume battery settings power":
