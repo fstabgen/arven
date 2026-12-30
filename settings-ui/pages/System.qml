@@ -1,0 +1,159 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.UPower
+import "../ui"
+
+// О компьютере и об Arven.
+ScrollView {
+    id: page
+    property var app
+    property var info: ({})
+    property string version: ""
+    property bool update: false
+    readonly property bool laptop: UPower.displayDevice !== null && UPower.displayDevice.isLaptopBattery
+    contentWidth: availableWidth
+    clip: true
+
+    Process {
+        running: true
+        command: ["sh", "-c", "echo host=$(uname -n); echo kernel=$(uname -r); "
+            + "echo cpu=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1); "
+            + "echo ram=$(awk '/MemTotal/ {printf \"%.1f ГиБ\", $2/1048576}' /proc/meminfo); "
+            + "echo gpu=$(lspci 2>/dev/null | grep -Ei 'vga|3d controller' | head -1 | sed 's/.*: //'); "
+            + "echo disk=$(df -h / | awk 'NR==2 {print $3 \" из \" $2}')"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const found = {}
+                for (const line of text.split("\n")) {
+                    const at = line.indexOf("=")
+                    if (at > 0) found[line.slice(0, at)] = line.slice(at + 1)
+                }
+                page.info = found
+            }
+        }
+    }
+    FileView {
+        path: page.app ? page.app.root + "/VERSION" : ""
+        onLoaded: page.version = text().trim()
+    }
+    // та же проверка, что в Arven Update: строка level= значит есть обновление
+    Process {
+        running: page.app !== undefined && page.app !== null
+        command: page.app ? [page.app.root + "/bin/arven-update", "--status"] : []
+        stdout: StdioCollector { onStreamFinished: page.update = /^level=/m.test(text) }
+    }
+
+    ColumnLayout {
+        width: page.availableWidth
+        spacing: 16
+
+        // большой ноутбук или монитор
+        Item {
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: 360
+            implicitHeight: 224
+            Rectangle {
+                id: screen
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 300
+                height: 190
+                radius: 18
+                color: Style.side
+                border.width: 8
+                border.color: Style.soft
+                Text {
+                    anchors.centerIn: parent
+                    text: "︽\narven"
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Style.accent
+                    font.pixelSize: 34
+                    font.letterSpacing: 4
+                }
+            }
+            Rectangle {      // корпус ноутбука
+                visible: page.laptop
+                anchors.top: screen.bottom
+                width: parent.width
+                height: 18
+                radius: 9
+                color: Style.hover
+                Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 64; height: 6; radius: 3; color: Style.soft }
+            }
+            Rectangle { visible: !page.laptop; anchors { top: screen.bottom; horizontalCenter: parent.horizontalCenter } width: 24; height: 24; color: Style.hover }
+            Rectangle { visible: !page.laptop; anchors { bottom: parent.bottom; bottomMargin: -10; horizontalCenter: parent.horizontalCenter } width: 120; height: 10; radius: 5; color: Style.hover }
+        }
+
+        Text {
+            Layout.alignment: Qt.AlignHCenter
+            text: page.info.host || "Arven"
+            color: Style.text
+            font.pixelSize: 24
+            font.weight: Font.Bold
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: 6
+            rowSpacing: 6
+            Repeater {
+                model: [["Процессор", "cpu"], ["Видеокарта", "gpu"], ["Память", "ram"], ["Диск", "disk"], ["Ядро", "kernel"], ["Система", ""]]
+                Rectangle {
+                    id: card
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    implicitHeight: 72
+                    radius: 20
+                    color: Style.card
+                    Column {
+                        anchors { left: parent.left; right: parent.right; margins: 16; verticalCenter: parent.verticalCenter }
+                        spacing: 4
+                        Text { text: card.modelData[0]; color: Style.muted; font.pixelSize: 12 }
+                        Text {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: card.modelData[1] ? (page.info[card.modelData[1]] || "—") : "Arven Linux"
+                            color: Style.text
+                            font.pixelSize: 14
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            id: badge
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: label.implicitWidth + 48
+            implicitHeight: 52
+            radius: 26
+            color: page.update ? "#F2CC60" : Style.soft
+            Text {
+                id: label
+                anchors.centerIn: parent
+                text: "Arven " + (page.version || "—") + (page.update ? "  ·  есть обновление" : "")
+                color: page.update ? "#2B2200" : Style.text
+                font.pixelSize: 15
+                font.weight: Font.Bold
+            }
+            SequentialAnimation on scale {
+                running: page.update
+                loops: Animation.Infinite
+                onStopped: badge.scale = 1
+                NumberAnimation { to: 1.07; duration: 700; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: page.update
+                cursorShape: page.update ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: Quickshell.execDetached(["quickshell", "-p", page.app.root + "/update-ui"])
+            }
+        }
+    }
+}

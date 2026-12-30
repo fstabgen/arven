@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.Pipewire
@@ -20,10 +21,14 @@ PanelWindow {
     // панель прижата ближе к краю экрана, чтобы между ней и окнами оставался просвет
     readonly property int edge: 3
     readonly property int gap: 6
-    margins { left: 8; right: 8; top: panel.top ? edge : 0; bottom: panel.top ? 0 : edge }
+    // заполненная панель прижата к краям экрана
+    readonly property bool filled: options.mode === "solid"
+    readonly property real alpha: (options.opacity ?? 100) / 100
+    WlrLayershell.namespace: "arven-panel"
+    margins { left: filled ? 0 : 8; right: filled ? 0 : 8; top: panel.top && !filled ? edge : 0; bottom: !panel.top && !filled ? edge : 0 }
     implicitHeight: options.height
     // Wayfire сам добавляет к этой зоне отступ от края
-    exclusiveZone: options.height + gap
+    exclusiveZone: options.height + (filled ? 0 : gap)
     color: "transparent"
 
     // solid — одна полоса; center — «Пуск» и док переезжают в середину; islands — три острова
@@ -49,7 +54,7 @@ PanelWindow {
     // Виджеты в настройках перечислены через пробел: так задаются состав и порядок.
     function widgets(text) {
         const known = { launcher: launcher, workspaces: spaces, windows: apps, dock: apps, clock: clock,
-                        tray: tray, volume: volume, battery: battery, settings: settingsButton, power: power }
+                        tray: tray, layout: keyboard, volume: volume, battery: battery, settings: settingsButton, power: power }
         return text.split(" ").filter(name => known[name]).map(name => known[name])
     }
 
@@ -118,7 +123,7 @@ PanelWindow {
         width: inner.width + 8
         height: panel.options.height
         radius: height / 2
-        color: Style.bg
+        color: Qt.alpha(Style.bg, panel.alpha)
         border.width: 1
         border.color: Style.line
     }
@@ -126,9 +131,9 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         visible: panel.mode !== "islands"
-        radius: height / 2
-        color: Style.bg
-        border.width: 1
+        radius: panel.filled ? 0 : height / 2
+        color: Qt.alpha(Style.bg, panel.alpha)
+        border.width: panel.filled ? 0 : 1
         border.color: Style.line
     }
     Island { inner: leftSide; x: 0 }
@@ -391,6 +396,53 @@ PanelWindow {
                         }
                         IconImage { anchors.centerIn: parent; implicitSize: 18; source: item.modelData.icon }
                     }
+                }
+            }
+        }
+    }
+
+    // раскладка: значок клавиатуры и код; щелчок переключает на следующую
+    Component {
+        id: keyboard
+        Pill {
+            id: keys
+            property int current: -1
+            readonly property var layouts: String(panel.shell.settings.keyboard.layouts).split(",").map(code => code.trim())
+            readonly property string code: layouts[current] === "us" ? "en" : (current < 0 ? "??" : layouts[current] || "??")
+            implicitWidth: line.width + 24
+            onClicked: mouse => {
+                if (mouse.button === Qt.LeftButton)
+                    Quickshell.execDetached([panel.shell.root + "/bin/arven-keyboard", "set", String((Math.max(0, current) + 1) % layouts.length)])
+            }
+            Process {
+                running: true
+                command: [panel.shell.root + "/bin/arven-keyboard", "watch"]
+                stdout: SplitParser { onRead: data => keys.current = Number(data) }
+            }
+            Row {
+                id: line
+                anchors.centerIn: parent
+                spacing: 6
+                Shape {
+                    width: 18
+                    height: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: Style.text
+                        strokeWidth: 1.5
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: "M1 1h16v12H1zM4 4.500h.01M7.500 4.500h.01M11 4.500h.01M14 4.500h.01M4 7.500h.01M14 7.500h.01M6 10h6" }
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: keys.code
+                    color: Style.text
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
                 }
             }
         }

@@ -172,8 +172,14 @@ def build(s):
     awake = (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "arven-awake").exists()
     off = 0 if awake else int(s["power"]["screen_off_min"])
 
-    if s["panel"]["mode"] not in ("solid", "center", "islands", "dock"):
-        sys.exit("panel.mode: solid, center, islands или dock")
+    if s["panel"]["mode"] not in ("solid", "float", "center", "islands", "dock"):
+        sys.exit("panel.mode: solid, float, islands или dock")
+    if not 30 <= int(s["panel"].get("opacity", 100)) <= 100:
+        sys.exit("panel.opacity: от 30 до 100")
+    # размытие берёт весь прямоугольник окна, поэтому только для заполненной панели
+    blur = bool(s["panel"].get("blur")) and s["panel"]["mode"] == "solid"
+    if blur:
+        plugins.append("blur")
     check_tiles(s["launcher"]["tiles"])
     check_night(s["night"])
     height = int(win["title_height"])
@@ -226,6 +232,9 @@ def build(s):
             "minimize": one_line(keys["minimize"]),
         },
     }
+
+    if blur:
+        sections["blur"] = {"blur_by_default": 'app_id is "arven-panel"'}
 
     if decorator == "decoration":
         sections["decoration"] = {
@@ -369,6 +378,10 @@ def upgrade(user):
     panel = user.get("panel", {})
     if panel.get("mode") == "gnome":
         panel["mode"] = "dock"
+    # вместо swaylock по умолчанию теперь свой экран; своё значение не трогаем
+    apps = user.get("apps", {})
+    if apps.get("lock") == "swaylock -f -c 1E222A":
+        apps["lock"] = "arven-lock"
     if version < 3:
         # столы с панели убраны, на их месте док
         if panel.get("left") == "launcher workspaces windows":

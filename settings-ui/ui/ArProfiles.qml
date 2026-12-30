@@ -8,19 +8,13 @@ Column {
     property bool running: true
     spacing: 8
 
-    Row {
-        spacing: 4
+    readonly property var modes: [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance]
+    ArPowerSlider {
         visible: root.running
-        Repeater {
-            model: [[PowerProfile.PowerSaver, "тихий"], [PowerProfile.Balanced, "обычный"], [PowerProfile.Performance, "быстрый"]]
-            ArButton {
-                required property var modelData
-                visible: modelData[0] !== PowerProfile.Performance || PowerProfiles.hasPerformanceProfile
-                text: modelData[1]
-                primary: PowerProfiles.profile === modelData[0]
-                onClicked: PowerProfiles.profile = modelData[0]
-            }
-        }
+        width: parent.width
+        count: PowerProfiles.hasPerformanceProfile ? 3 : 2
+        level: Math.max(0, root.modes.indexOf(PowerProfiles.profile))
+        onPicked: level => PowerProfiles.profile = root.modes[level]
     }
     Text {
         visible: !root.running

@@ -56,7 +56,7 @@ class Colors(unittest.TestCase):
                       mock.patch.object(apply.subprocess, "run")):
             patch.start()
             self.addCleanup(patch.stop)
-        self.desktop = dict(DEFAULTS["desktop"], wallpaper="")
+        self.desktop = dict(DEFAULTS["desktop"], wallpaper="", matugen=False)
 
     def test_off_by_default(self):
         with mock.patch.object(apply, "matugen") as matugen:

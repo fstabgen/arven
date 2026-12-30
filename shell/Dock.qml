@@ -72,7 +72,7 @@ PanelWindow {
         y: dock.shown ? dock.height - height - 6 : dock.height
         visible: y < dock.height
         radius: 18
-        color: Style.bg
+        color: Qt.alpha(Style.bg, (dock.shell.settings.panel.opacity ?? 100) / 100)
         border.width: 1
         border.color: Style.line
         Behavior on y { NumberAnimation { duration: dock.shell.settings.animations.enabled ? 180 : 0; easing.type: Easing.OutCubic } }

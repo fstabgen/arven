@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
@@ -22,82 +23,85 @@ ShellRoot {
     property string status: ""
     property bool locked: false     // страница ждёт подтверждения
 
-    // Новая настройка = одна строка здесь.
+    // Новая настройка = одна строка здесь. group — заголовок блока.
     readonly property var pages: [
-        { title: "Внешний вид", fields: [
-            { path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
-            { path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },
-            { path: "desktop.background", label: "Цвет фона", type: "color" },
-            { path: "windows.rounded", label: "Скруглённые углы окон", type: "bool" },
-            { path: "windows.corner_radius", label: "Радиус скругления", type: "int", from: 0, to: 20 },
-            { path: "windows.shadow", label: "Тень окон (вместе со скруглением)", type: "bool" },
-            { path: "windows.title_height", label: "Высота заголовка", type: "int", from: 16, to: 60 },
-            { path: "windows.border_size", label: "Толщина рамки", type: "int", from: 0, to: 12 },
-            { path: "windows.active_color", label: "Цвет активного окна", type: "color" },
-            { path: "windows.inactive_color", label: "Цвет неактивного окна", type: "color" },
-            { path: "windows.font", label: "Шрифт заголовка" },
-            { path: "windows.buttons", label: "Кнопки окна", type: "buttons" }
+        { category: "Arven", title: "Система", icon: "M3 4h18v12H3zM8 20h8M12 16v4", page: "System.qml", fields: [] },
+        { category: "Оформление", title: "Обои и цвета", icon: "M12 3a9 9 0 1 0 0 18c2 0 2-1.500 1.500-2.500S14 16 15.500 16H18a3 3 0 0 0 3-3c0-6-4-10-9-10zM7.500 11h.01M10 7.500h.01M15 7.500h.01", fields: [
+            { group: "Обои", path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
+            { group: "Обои", path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },
+            { group: "Обои", path: "desktop.background", label: "Цвет фона", type: "color" },
+            { group: "Цвета", path: "desktop.matugen", label: "Цвета из обоев (matugen)", type: "bool" }
         ] },
-        { title: "Панель", fields: [
-            { path: "panel.mode", label: "Вид", type: "choice", options: ["solid", "center", "islands", "dock"] },
-            { path: "panel.position", label: "Положение", type: "choice", options: ["bottom", "top"] },
-            { path: "panel.height", label: "Высота", type: "int", from: 32, to: 64, step: 2 },
-            { path: "panel", label: "Виджеты", type: "panel" }
+        { category: "Оформление", title: "Окна", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
+            { group: "Форма", path: "windows.rounded", label: "Скруглённые углы окон", type: "bool" },
+            { group: "Форма", path: "windows.corner_radius", label: "Радиус скругления", type: "int", from: 0, to: 20 },
+            { group: "Форма", path: "windows.shadow", label: "Тень окон (вместе со скруглением)", type: "bool" },
+            { group: "Форма", path: "windows.border_size", label: "Толщина рамки", type: "int", from: 0, to: 12 },
+            { group: "Заголовок", path: "windows.title_height", label: "Высота заголовка", type: "int", from: 16, to: 60 },
+            { group: "Заголовок", path: "windows.font", label: "Шрифт заголовка" },
+            { group: "Заголовок", path: "windows.buttons", label: "Кнопки окна", type: "buttons" },
+            { group: "Заголовок", path: "windows.active_color", label: "Цвет активного окна", type: "color" },
+            { group: "Заголовок", path: "windows.inactive_color", label: "Цвет неактивного окна", type: "color" }
         ] },
-        { title: "Пуск", fields: [
-            { path: "launcher.city", label: "Город для погоды" },
-            { path: "launcher.media", label: "Плитка «что играет» с cava", type: "bool" },
-            { path: "launcher.hidden", label: "Скрытые программы, по имени .desktop-файла на строку", type: "lines" },
-            { path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" },
-            { path: "launcher.tiles", label: "Плитки", type: "tiles" }
+        { category: "Рабочий стол", title: "Панель", icon: "M3 5h18v14H3zM3 15h18M7 17h.01", fields: [
+            { group: "Расположение", path: "panel.mode", label: "Вид", type: "choice", options: ["solid", "float", "islands", "dock"] },
+            { group: "Расположение", path: "panel.position", label: "Положение", type: "choice", options: ["bottom", "top"] },
+            { group: "Расположение", path: "panel.height", label: "Высота", type: "int", from: 32, to: 64, step: 2 },
+            { group: "Прозрачность", path: "panel.opacity", label: "Непрозрачность, %", type: "slider", from: 30, to: 100 },
+            { group: "Прозрачность", path: "panel.blur", label: "Размытие под панелью (только заполненная)", type: "bool" },
+            { group: "Состав", path: "panel", label: "Виджеты", type: "panel" }
         ] },
-        { title: "Экраны", page: "Displays.qml", fields: [] },
-        { title: "Звук", page: "Sound.qml", fields: [] },
-        { title: "Поведение", fields: [
-            { path: "desktop.hide_empty", label: "Не показывать пустые столы в индикаторе", type: "bool" },
-            { path: "desktop.switcher", label: "Индикатор столов вместо анимации переезда", type: "bool" },
-            { path: "desktop.switch_ms", label: "Сколько виден индикатор столов, мс", type: "int", from: 150, to: 1500, step: 50 },
-            { path: "animations.enabled", label: "Анимации", type: "bool" },
-            { path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 },
-            { path: "desktop.workspaces", label: "Рабочие столы", type: "int", from: 1, to: 9 },
-            { path: "keyboard.layouts", label: "Раскладки", type: "layouts" },
-            { path: "keyboard.switch", label: "Переключение раскладок", type: "switch" },
-            { path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
-            { path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" },
-            { path: "desktop.matugen", label: "Цвета из обоев (matugen)", type: "bool" },
-            { path: "clipboard.enabled", label: "История буфера обмена", type: "bool" },
-            { path: "clipboard.keep", label: "Помнить историю после выхода", type: "bool" }
+        { category: "Рабочий стол", title: "Пуск", icon: "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z", fields: [
+            { group: "Виджеты", path: "launcher.tiles", label: "Плитки", type: "tiles" },
+            { group: "Виджеты", path: "launcher.media", label: "Плитка «что играет» с cava", type: "bool" },
+            { group: "Виджеты", path: "launcher.city", label: "Город для погоды" },
+            { group: "Прочее", path: "launcher.face", label: "Аватар (пусто = ~/.face.icon)" },
+            { group: "Прочее", path: "launcher.hidden", label: "Скрытые программы, по имени .desktop-файла на строку", type: "lines" }
         ] },
-        { title: "Питание", fields: [
-            { path: "power", label: "Режим", type: "profile" },
-            { path: "power.screen_off_min", label: "Гасить экран через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
-            { path: "power.lock_min", label: "Блокировать через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
-            { path: "power.sleep_min", label: "Усыплять через, мин (0 = никогда)", type: "int", from: 0, to: 480, step: 5 },
-            { path: "power.lock_before_sleep", label: "Блокировать перед сном", type: "bool" }
+        { category: "Рабочий стол", title: "Столы и анимации", icon: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4", fields: [
+            { group: "Рабочие столы", path: "desktop.workspaces", label: "Рабочие столы", type: "int", from: 1, to: 9 },
+            { group: "Рабочие столы", path: "desktop.hide_empty", label: "Не показывать пустые столы в индикаторе", type: "bool" },
+            { group: "Рабочие столы", path: "desktop.switcher", label: "Индикатор столов вместо анимации переезда", type: "bool" },
+            { group: "Рабочие столы", path: "desktop.switch_ms", label: "Сколько виден индикатор столов, мс", type: "int", from: 150, to: 1500, step: 50 },
+            { group: "Анимации", path: "animations.enabled", label: "Анимации", type: "bool" },
+            { group: "Анимации", path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 }
         ] },
-        { title: "Wi-Fi", page: "Wifi.qml", fields: [] },
-        { title: "Bluetooth", page: "Bluetooth.qml", fields: [] },
-        { title: "Программы", fields: [
-            { path: "apps.terminal", label: "Терминал" },
-            { path: "apps.launcher", label: "Лаунчер (пусто = свой)" },
-            { path: "apps.browser", label: "Браузер" },
-            { path: "apps.lock", label: "Блокировка" },
-            { path: "apps.settings", label: "Настройки (пусто = это окно)" },
-            { path: "autostart", label: "Автозапуск, по строке на команду", type: "lines" }
+        { category: "Устройства", title: "Экраны", icon: "M3 4h18v12H3zM8 20h8M12 16v4", page: "Displays.qml", fields: [] },
+        { category: "Устройства", title: "Звук", icon: "M4 9h4l5-4v14l-5-4H4zM16 9q3 3 0 6M18.500 6.500q5 5.500 0 11", page: "Sound.qml", fields: [] },
+        { category: "Устройства", title: "Wi-Fi", icon: "M3 9q9-8 18 0M6 13q6-5 12 0M9.500 16.500q2.500-2 5 0M12 20h.01", page: "Wifi.qml", fields: [] },
+        { category: "Устройства", title: "Bluetooth", icon: "M7 7l10 10-5 4V3l5 4L7 17", page: "Bluetooth.qml", fields: [] },
+        { category: "Устройства", title: "Клавиатура и мышь", icon: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8", fields: [
+            { group: "Раскладка", path: "keyboard.layouts", label: "Раскладки", type: "layouts" },
+            { group: "Раскладка", path: "keyboard.switch", label: "Переключение раскладок", type: "switch" },
+            { group: "Мышь и тачпад", path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
+            { group: "Мышь и тачпад", path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" },
+            { group: "Горячие клавиши", path: "keys.terminal", label: "Терминал", type: "key" },
+            { group: "Горячие клавиши", path: "keys.launcher", label: "Лаунчер", type: "key" },
+            { group: "Горячие клавиши", path: "keys.browser", label: "Браузер", type: "key" },
+            { group: "Горячие клавиши", path: "keys.lock", label: "Блокировка", type: "key" },
+            { group: "Горячие клавиши", path: "keys.settings", label: "Настройки", type: "key" },
+            { group: "Горячие клавиши", path: "keys.screenshot", label: "Скриншот области", type: "key" },
+            { group: "Горячие клавиши", path: "keys.screenshot_full", label: "Скриншот экрана", type: "key" },
+            { group: "Горячие клавиши", path: "keys.server", label: "Серверный режим", type: "key" },
+            { group: "Горячие клавиши", path: "keys.clipboard", label: "История буфера", type: "key" },
+            { group: "Горячие клавиши", path: "keys.close", label: "Закрыть окно", type: "key" },
+            { group: "Горячие клавиши", path: "keys.fullscreen", label: "Во весь экран", type: "key" },
+            { group: "Горячие клавиши", path: "keys.minimize", label: "Свернуть", type: "key" }
         ] },
-        { title: "Клавиши", fields: [
-            { path: "keys.terminal", label: "Терминал", type: "key" },
-            { path: "keys.launcher", label: "Лаунчер", type: "key" },
-            { path: "keys.browser", label: "Браузер", type: "key" },
-            { path: "keys.lock", label: "Блокировка", type: "key" },
-            { path: "keys.settings", label: "Настройки", type: "key" },
-            { path: "keys.screenshot", label: "Скриншот области", type: "key" },
-            { path: "keys.screenshot_full", label: "Скриншот экрана", type: "key" },
-            { path: "keys.server", label: "Серверный режим", type: "key" },
-            { path: "keys.clipboard", label: "История буфера", type: "key" },
-            { path: "keys.close", label: "Закрыть окно", type: "key" },
-            { path: "keys.fullscreen", label: "Во весь экран", type: "key" },
-            { path: "keys.minimize", label: "Свернуть", type: "key" }
+        { category: "Система", title: "Питание", icon: "M12 3v8M7 6a8 8 0 1 0 10 0", fields: [
+            { group: "Режим", path: "power", label: "Режим", type: "profile" },
+            { group: "Простой", path: "power.screen_off_min", label: "Гасить экран через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
+            { group: "Простой", path: "power.lock_min", label: "Блокировать через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
+            { group: "Простой", path: "power.sleep_min", label: "Усыплять через, мин (0 = никогда)", type: "int", from: 0, to: 480, step: 5 },
+            { group: "Простой", path: "power.lock_before_sleep", label: "Блокировать перед сном", type: "bool" }
+        ] },
+        { category: "Система", title: "Программы", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
+            { group: "По умолчанию", path: "apps.terminal", label: "Терминал" },
+            { group: "По умолчанию", path: "apps.browser", label: "Браузер" },
+            { group: "По умолчанию", path: "apps.lock", label: "Блокировка" },
+            { group: "Запуск и буфер", path: "autostart", label: "Автозапуск, по строке на команду", type: "lines" },
+            { group: "Запуск и буфер", path: "clipboard.enabled", label: "История буфера обмена", type: "bool" },
+            { group: "Запуск и буфер", path: "clipboard.keep", label: "Помнить историю после выхода", type: "bool" }
         ] }
     ]
 
@@ -164,35 +168,97 @@ ShellRoot {
 
             Rectangle {
                 Layout.fillHeight: true
-                Layout.preferredWidth: 200
+                Layout.preferredWidth: 220
                 color: Style.side
 
-                ColumnLayout {
+                Flickable {
                     anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 4
-                    Text {
-                        text: "arven"
-                        color: Style.text
-                        font.pixelSize: 18
-                        font.letterSpacing: 6
-                        Layout.margins: 10
-                        Layout.bottomMargin: 18
-                    }
-                    Repeater {
-                        model: app.pages
-                        ArButton {
-                            required property var modelData
-                            required property int index
-                            text: modelData.title
-                            active: app.page === index
-                            enabled: !app.locked
-                            implicitHeight: 40
-                            Layout.fillWidth: true
-                            onClicked: app.page = index
+                    anchors.margins: 12
+                    contentHeight: menu.height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+
+                    Column {
+                        id: menu
+                        width: parent.width
+                        spacing: 4
+                        Text {
+                            text: "arven"
+                            color: Style.text
+                            font.pixelSize: 18
+                            font.letterSpacing: 6
+                            padding: 10
+                        }
+                        Repeater {
+                            model: app.pages
+                            Column {
+                                id: entry
+                                required property var modelData
+                                required property int index
+                                width: menu.width
+                                Text {
+                                    visible: entry.index === 0 || app.pages[entry.index - 1].category !== entry.modelData.category
+                                    text: entry.modelData.category
+                                    color: Style.muted
+                                    font.pixelSize: 11
+                                    leftPadding: 12
+                                    topPadding: 10
+                                    bottomPadding: 4
+                                }
+                        Rectangle {
+                            id: nav
+                            readonly property var modelData: entry.modelData
+                            readonly property int index: entry.index
+                            readonly property bool current: app.page === index
+                            width: parent.width
+                            height: 44
+                            radius: current ? 24 : 16
+                            color: current ? Style.accent : navArea.containsMouse ? Style.card : "transparent"
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Rectangle {
+                                x: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 32
+                                height: 32
+                                radius: nav.current ? 10 : 16
+                                color: nav.current ? Style.onAccent : Style.soft
+                                Behavior on radius { NumberAnimation { duration: 200 } }
+                                Shape {
+                                    anchors.centerIn: parent
+                                    width: 24
+                                    height: 24
+                                    scale: 0.8
+                                    preferredRendererType: Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor: nav.current ? Style.accent : Style.text
+                                        strokeWidth: 2
+                                        fillColor: "transparent"
+                                        capStyle: ShapePath.RoundCap
+                                        joinStyle: ShapePath.RoundJoin
+                                        PathSvg { path: nav.modelData.icon }
+                                    }
+                                }
+                            }
+                            Text {
+                                x: 52
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: nav.modelData.title
+                                color: nav.current ? Style.onAccent : Style.text
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                            }
+                            MouseArea {
+                                id: navArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !app.locked
+                                onClicked: app.page = nav.index
+                            }
+                        }
+                            }
                         }
                     }
-                    Item { Layout.fillHeight: true }
                 }
             }
 
@@ -207,12 +273,12 @@ ShellRoot {
                     Text {
                         text: app.pages[app.page].title
                         color: Style.text
-                        font.pixelSize: 24
-                        font.weight: Font.DemiBold
+                        font.pixelSize: 36
+                        font.weight: Font.Bold
                     }
                     // тема программ, действует после повторного входа
                     ArTheme {
-                        visible: app.loaded && app.page === 0
+                        visible: app.loaded && app.pages[app.page].title === "Обои и цвета"
                         dark: app.loaded ? app.read("desktop.dark") : true
                         onEdited: next => app.write("desktop.dark", next)
                     }
@@ -228,26 +294,50 @@ ShellRoot {
 
                     ColumnLayout {
                         width: scroll.availableWidth
-                        spacing: 8
+                        spacing: 2
                         Repeater {
                             model: app.loaded ? app.pages[app.page].fields : []
+                            ColumnLayout {
+                                id: block
+                                required property var modelData
+                                required property int index
+                                readonly property var fields: app.pages[app.page].fields
+                                readonly property bool first: index === 0 || fields[index - 1].group !== modelData.group
+                                readonly property bool last: index === fields.length - 1 || fields[index + 1].group !== modelData.group
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Text {
+                                    visible: block.first
+                                    text: block.modelData.group || ""
+                                    color: Style.accent
+                                    font.pixelSize: 13
+                                    font.weight: Font.Bold
+                                    Layout.leftMargin: 16
+                                    Layout.topMargin: block.index ? 16 : 0
+                                    Layout.bottomMargin: 8
+                                }
                             Rectangle {
                                 id: row
-                                required property var modelData
-                                readonly property bool tall: ["wallpaper", "lines", "tiles", "panel", "buttons", "layouts"].indexOf(modelData.type) >= 0
+                                readonly property var modelData: block.modelData
+                                readonly property bool first: block.first
+                                readonly property bool last: block.last
+                                readonly property bool tall: ["wallpaper", "lines", "tiles", "panel", "buttons", "layouts", "profile", "slider"].indexOf(modelData.type) >= 0
                                 Layout.fillWidth: true
-                                implicitHeight: content.implicitHeight + 20
-                                radius: Style.radius
-                                color: "transparent"
-                                Rectangle { width: parent.width; height: 1; color: Style.line }
+                                implicitHeight: content.implicitHeight + 32
+                                radius: 6
+                                topLeftRadius: first ? 28 : 6
+                                topRightRadius: first ? 28 : 6
+                                bottomLeftRadius: last ? 28 : 6
+                                bottomRightRadius: last ? 28 : 6
+                                color: Style.card
 
                                 GridLayout {
                                     id: content
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    anchors.leftMargin: 16
-                                    anchors.rightMargin: 12
+                                    anchors.leftMargin: 24
+                                    anchors.rightMargin: 20
                                     columns: row.tall ? 1 : 2
                                     rowSpacing: 10
 
@@ -263,9 +353,10 @@ ShellRoot {
                                         Layout.fillWidth: row.tall
                                         Layout.preferredWidth: row.tall ? -1 : (field.type ? implicitWidth : 280)
                                         Layout.alignment: Qt.AlignRight
-                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField, profile: profileField })[field.type] || textField
+                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField, profile: profileField, slider: sliderField })[field.type] || textField
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -273,12 +364,21 @@ ShellRoot {
 
                 // страницы, которые сами всё применяют
                 Loader {
+                    id: custom
                     active: !!app.pages[app.page].page
                     visible: active
                     source: active ? "pages/" + app.pages[app.page].page : ""
                     onLoaded: if (item.hasOwnProperty("app")) item.app = app
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                }
+
+                Text {
+                    visible: custom.active && custom.status === Loader.Error
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Style.text
+                    text: "Страница не загрузилась. Ошибка в терминале, из которого запущены настройки."
                 }
 
                 RowLayout {
@@ -303,36 +403,31 @@ ShellRoot {
     }
 
     Component {
+        id: sliderField
+        RowLayout {
+            spacing: 12
+            ArSlider {
+                id: drag
+                property int current: app.read(field.path) ?? field.to
+                Layout.fillWidth: true
+                value: (current - field.from) / (field.to - field.from)
+                onMoved: next => {
+                    current = Math.round(field.from + next * (field.to - field.from))
+                    app.write(field.path, current)
+                }
+            }
+            Text { text: drag.current + "%"; color: Style.text; font.pixelSize: 14; Layout.preferredWidth: 44 }
+        }
+    }
+    Component {
         id: profileField
         ArProfiles {}
     }
     Component {
         id: tilesField
-        ArChips {
-            // у каждой плитки свой ключ: тип и то, что она открывает
-            function key(tile) { return tile.type + ":" + (tile.path || tile.id || "") }
-            property var store: ({})
-            titles: ["В «Пуске»"]
-            Component.onCompleted: {
-                const titles = { clock: "Часы", weather: "Погода", system: "Система", calendar: "Календарь",
-                    matrix: "Матрица", server: "Серверный режим", wifi: "Wi-Fi", bluetooth: "Bluetooth",
-                    disk: "Диск", battery: "Батарея", screenshot: "Скриншот", lock: "Блокировка", awake: "Кофе",
-                    night: "Ночной свет", profile: "Режим питания" }
-                const all = {}, shown = []
-                for (const type in titles) { all[type + ":"] = titles[type]; store[type + ":"] = { type: type } }
-                for (const tile of app.read(field.path)) {
-                    // групп может быть несколько, а ключ у каждой должен быть свой
-                    let id = key(tile)
-                    while (store[id] && shown.indexOf(id) >= 0) id += "+"
-                    all[id] = titles[tile.type] || tile.name || tile.path || tile.id || tile.type
-                    store[id] = tile
-                    shown.push(id)
-                }
-                lists = [shown]
-                names = all
-                layout()
-            }
-            onEdited: next => app.write(field.path, next[0].map(id => store[id]))
+        ArTiles {
+            Component.onCompleted: tiles = app.read(field.path)
+            onEdited: next => app.write(field.path, next)
         }
     }
     Component {
@@ -341,7 +436,7 @@ ShellRoot {
             readonly property var sides: ["left", "center", "right"]
             titles: ["Слева", "По центру", "Справа"]
             names: ({ launcher: "Пуск", dock: "Док", windows: "Окна", workspaces: "Столы", clock: "Часы",
-                tray: "Трей", volume: "Громкость", battery: "Батарея", settings: "Настройки", power: "Питание" })
+                tray: "Трей", layout: "Раскладка", volume: "Громкость", battery: "Батарея", settings: "Настройки", power: "Питание" })
             lists: sides.map(side => app.read("panel." + side).split(" ").filter(id => id))
             onEdited: next => sides.forEach((side, i) => app.write("panel." + side, next[i].join(" ")))
         }
@@ -444,7 +539,7 @@ ShellRoot {
                 model: field.options
                 ArButton {
                     required property string modelData
-                    text: ({ solid: "сплошная", center: "по центру", islands: "островами", dock: "док", bottom: "снизу", top: "сверху",
+                    text: ({ solid: "заполненная", center: "по центру", islands: "островами", dock: "док", float: "плавающая", bottom: "снизу", top: "сверху",
                         flat: "без ускорения", adaptive: "с ускорением" })[modelData] || modelData
                     primary: choice.current === modelData
                     onClicked: {

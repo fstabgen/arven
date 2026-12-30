@@ -115,8 +115,7 @@ Item {
                     Loader {
                         anchors.fill: parent
                         property var tileData: tile.modelData
-                        sourceComponent: root.widgets.indexOf(tile.modelData.type) >= 0 ? widgetTile : ({ clock: clockTile, weather: weatherTile, app: appTile,
-                                            group: groupTile, folder: folderTile })[tile.modelData.type]
+                        sourceComponent: faceTile
                     }
 
                     MouseArea {
@@ -197,117 +196,12 @@ Item {
     }
 
     Component {
-        id: widgetTile
-        Widget {
-            kind: tileData.type
+        id: faceTile
+        TileFace {
+            tile: tileData
+            weather: root.service.weather
             stats: Object.assign({}, root.stats, root.extra)
             running: root.service.active
-        }
-    }
-    Component {
-        id: clockTile
-        Item {
-            SystemClock { id: time; precision: SystemClock.Minutes }
-            Column {
-                anchors.centerIn: parent
-                spacing: 2
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatTime(time.date, "HH:mm")
-                    color: Style.accent
-                    font.pixelSize: 44
-                    font.weight: Font.DemiBold
-                }
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: time.date.toLocaleDateString(Qt.locale("ru_RU"), "dddd, d MMMM")
-                    color: Style.muted
-                    font.pixelSize: 12
-                }
-            }
-        }
-    }
-    Component {
-        id: weatherTile
-        Column {
-            readonly property var now: root.service.weather
-            topPadding: 34
-            spacing: 4
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: parent.now.temperature
-                color: Style.text
-                font.pixelSize: 40
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: parent.now.text
-                color: Style.muted
-                font.pixelSize: 12
-                wrapMode: Text.Wrap
-                leftPadding: 8
-                rightPadding: 8
-            }
-        }
-    }
-    Component {
-        id: appTile
-        Item {
-            readonly property var entry: root.entryFor(tileData.id)
-            IconImage { anchors.horizontalCenter: parent.horizontalCenter; y: 14; implicitSize: 36; source: root.iconFor(tileData.id) }
-            Text {
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 8
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                leftPadding: 4
-                rightPadding: 4
-                elide: Text.ElideRight
-                text: parent.entry ? parent.entry.name : tileData.id
-                color: Style.text
-                font.pixelSize: 11
-            }
-        }
-    }
-    Component {
-        id: groupTile
-        Item {
-            Grid {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 12
-                columns: 2
-                spacing: 4
-                Repeater {
-                    model: tileData.items.slice(0, 4)
-                    IconImage { required property string modelData; implicitSize: 20; source: root.iconFor(modelData) }
-                }
-            }
-            Text {
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 8
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: tileData.name
-                color: Style.text
-                font.pixelSize: 11
-            }
-        }
-    }
-    Component {
-        id: folderTile
-        Item {
-            IconImage { anchors.horizontalCenter: parent.horizontalCenter; y: 14; implicitSize: 36; source: Quickshell.iconPath("folder", "application-x-executable") }
-            Text {
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 8
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideMiddle
-                text: tileData.path === "~" ? "Домой" : tileData.path.replace(/\/+$/, "").split("/").pop()
-                color: Style.text
-                font.pixelSize: 11
-            }
         }
     }
 }

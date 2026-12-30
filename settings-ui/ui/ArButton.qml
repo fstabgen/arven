@@ -5,7 +5,7 @@ Button {
     id: button
     property bool primary: false
     property bool active: false
-    implicitHeight: 36
+    implicitHeight: 40
     leftPadding: 16
     rightPadding: 16
     opacity: enabled ? 1 : 0.5
@@ -18,9 +18,10 @@ Button {
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {
-        radius: Style.radius
+        radius: button.pressed ? 12 : height / 2
+        Behavior on radius { NumberAnimation { duration: 150 } }
         color: button.primary ? (button.hovered ? Qt.lighter(Style.accent, 1.08) : Style.accent)
-             : button.active ? Style.card
+             : button.active ? Style.soft
              : button.hovered ? Style.hover : "transparent"
         border.width: button.visualFocus ? 2 : 0
         border.color: Style.accent

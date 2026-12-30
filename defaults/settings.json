@@ -27,7 +27,7 @@
     "wallpaper_dir": "~/Pictures/Wallpapers",
     "logo": true,
     "dark": true,
-    "matugen": false,
+    "matugen": true,
     "switcher": true,
     "hide_empty": true,
     "switch_ms": 400
@@ -46,7 +46,7 @@
     "terminal": "kitty --single-instance",
     "launcher": "",
     "browser": "firefox",
-    "lock": "swaylock -f -c 1E222A",
+    "lock": "arven-lock",
     "settings": ""
   },
   "keys": {
@@ -76,12 +76,14 @@
   },
   "autostart": [],
   "panel": {
-    "mode": "solid",
+    "mode": "float",
+    "opacity": 100,
+    "blur": false,
     "position": "bottom",
     "height": 40,
     "left": "launcher dock windows",
     "center": "",
-    "right": "tray clock",
+    "right": "tray layout clock",
     "pinned": [
       "kitty",
       "firefox"

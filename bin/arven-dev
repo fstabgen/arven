@@ -1,0 +1,15 @@
+#!/bin/sh
+# Для разработки: ставит этот репозиторий в систему и перезапускает интерфейс.
+# Запускать из терминала внутри сессии: ./bin/arven-dev
+set -e
+src=$(dirname "$(dirname "$(readlink -f "$0")")")
+dst="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
+[ "$src" = "$dst" ] && { echo "запустите из репозитория, а не из установленной копии"; exit 1; }
+mkdir -p "$dst"
+for part in bin shell settings-ui lock update-ui assets defaults VERSION; do
+    cp -a --remove-destination "$src/$part" "$dst/"
+done
+ARVEN_DIR="$dst" "$dst/bin/arven-apply"
+pkill -x quickshell || true
+ARVEN_DIR="$dst" setsid -f quickshell -p "$dst/shell" >"${XDG_RUNTIME_DIR:-/tmp}/arven-dev.log" 2>&1
+echo "готово, журнал: ${XDG_RUNTIME_DIR:-/tmp}/arven-dev.log"
