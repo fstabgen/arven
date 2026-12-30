@@ -141,7 +141,7 @@ fi
 reboot=0
 if [[ -z $old ]] || ! git -C "$repo" cat-file -e "$old^{commit}" 2>/dev/null; then
     reboot=1
-elif ! git -C "$repo" diff --quiet "$old" "$new" -- shell bin/arven-session bin/arven-apply bin/arven-pixdecor defaults; then
+elif ! git -C "$repo" diff --quiet "$old" "$new" -- shell bin/arven-session bin/arven-apply bin/buttons.py bin/arven-pixdecor defaults; then
     reboot=1
 fi
 

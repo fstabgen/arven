@@ -40,6 +40,7 @@ ShellRoot {
             { group: "Форма", path: "windows.border_size", label: "Толщина рамки", type: "int", from: 0, to: 12 },
             { group: "Заголовок", path: "windows.title_height", label: "Высота заголовка", type: "int", from: 16, to: 60 },
             { group: "Заголовок", path: "windows.font", label: "Шрифт заголовка" },
+            { group: "Заголовок", path: "windows.button_style", label: "Вид кнопок (вместе со скруглением)", type: "choice", options: ["pills", "dots", "rings"] },
             { group: "Заголовок", path: "windows.buttons", label: "Кнопки окна", type: "buttons" },
             { group: "Заголовок", path: "windows.active_color", label: "Цвет активного окна", type: "color" },
             { group: "Заголовок", path: "windows.inactive_color", label: "Цвет неактивного окна", type: "color" }
@@ -541,7 +542,8 @@ ShellRoot {
                 ArButton {
                     required property string modelData
                     text: ({ solid: "заполненная", center: "по центру", islands: "островами", dock: "док", float: "плавающая", bottom: "снизу", top: "сверху",
-                        flat: "без ускорения", adaptive: "с ускорением" })[modelData] || modelData
+                        flat: "без ускорения", adaptive: "с ускорением",
+                        pills: "капсулы", dots: "точки", rings: "кружки" })[modelData] || modelData
                     primary: choice.current === modelData
                     onClicked: {
                         choice.current = modelData

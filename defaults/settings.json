@@ -12,6 +12,7 @@
     "title_height": 28,
     "border_size": 2,
     "buttons": "minimize maximize close",
+    "button_style": "pills",
     "active_color": "#2E3440FF",
     "inactive_color": "#4C566AFF",
     "font": "JetBrains Mono",

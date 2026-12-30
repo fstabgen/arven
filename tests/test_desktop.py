@@ -1,8 +1,10 @@
 import importlib.machinery
 import importlib.util
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,6 +36,26 @@ class Upgrade(unittest.TestCase):
         user = {"panel": {"mode": "gnome", "left": "launcher workspaces windows"}}
         apply.upgrade(user)
         self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 4})
+
+
+class Buttons(unittest.TestCase):
+    def test_every_style_draws_every_button(self):
+        for style in apply.buttons.STYLES:
+            files = apply.button_files(style, 28)
+            self.assertEqual(len(files), 8)
+            for data in files.values():
+                self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(int.from_bytes(data[16:20], "big"), 22)
+        with self.assertRaises(ValueError):
+            apply.button_files("cross", 28)
+
+    def test_paths_match_written_files(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(apply, "CONFIG", Path(folder)):
+            apply.write_buttons(apply.button_files("dots", 28))
+            apply.write_buttons(apply.button_files("pills", 28))
+            options = apply.button_images("pills", 28)
+            images = [Path(v) for k, v in options.items() if k.endswith("_image")]
+            self.assertEqual(sorted(images), sorted(Path(folder, "buttons").iterdir()))
 
 
 class Config(unittest.TestCase):

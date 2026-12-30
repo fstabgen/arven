@@ -5,6 +5,7 @@ GUI-настройки должны менять только settings.json и �
 Wayfire сам перечитывает конфиг после изменения.
 """
 import configparser
+import hashlib
 import io
 import json
 import os
@@ -15,6 +16,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "bin"))
+import buttons  # noqa: E402
+
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "arven"
 
 
@@ -155,6 +159,42 @@ def kitty_colors(palette):
     subprocess.run(["pkill", "-USR1", "-u", str(os.getuid()), "-x", "kitty"], check=False)
 
 
+def button_files(style, title_height):
+    """картинки кнопок: {имя файла: содержимое}. хеш в имени, чтобы pixdecor перечитал новые."""
+    if style not in buttons.STYLES:
+        raise ValueError(f"windows.button_style: {', '.join(buttons.STYLES)}")
+    size = max(14, min(28, title_height - 6))
+    files = {}
+    for name in buttons.BUTTONS:
+        for suffix, hover in (("", False), ("_hover", True)):
+            data = buttons.png(style, name, hover, size)
+            files[f"{name}{suffix}-{hashlib.sha1(data).hexdigest()[:10]}.png"] = data
+    return files
+
+
+def button_images(style, title_height):
+    """настройки pixdecor: где лежат картинки и как их расставить."""
+    options = {"button_" + name.split("-")[0] + "_image": one_line(CONFIG / "buttons" / name)
+               for name in button_files(style, title_height)}
+    # у точек воздух уже есть внутри картинки
+    options["right_button_spacing"] = {"dots": 0, "rings": 6, "pills": 2}[style]
+    options["right_button_x_offset"] = -6                 # не прижимать к скруглённому углу
+    return options
+
+
+def write_buttons(files):
+    folder = CONFIG / "buttons"
+    folder.mkdir(exist_ok=True)
+    for name, data in files.items():
+        if not (folder / name).exists():
+            temp = folder / (name + ".tmp")
+            temp.write_bytes(data)
+            temp.replace(folder / name)
+    for old in folder.iterdir():
+        if old.name not in files:
+            old.unlink()
+
+
 def build(s):
     win, desk, keys, apps = s["windows"], s["desktop"], s["keys"], s["apps"]
     count = int(desk["workspaces"])
@@ -254,7 +294,8 @@ def build(s):
             "title_font": one_line(f"{win['font']} {max(9, round((height - 8) * 2 / 3))}px"),
             "border_size": int(win["border_size"]),
             "button_layout": ":" + one_line(",".join(win["buttons"].split())),
-            "button_color": color("#E5E9F0FF"),
+            **button_images(win["button_style"], height),
+            "button_hover_duration": 120,
             "fg_color": color(win["active_color"]),
             "bg_color": color(win["inactive_color"]),
             "fg_text_color": color("#E5E9F0FF"),
@@ -498,6 +539,8 @@ def main():
     except (OSError, ValueError):
         before = {}
     write(path, json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+    win = settings["windows"]
+    write_buttons(button_files(win["button_style"], int(win["title_height"])))
     write(CONFIG / "wayfire.ini", text)
     portals = CONFIG.parent / "xdg-desktop-portal"
     portals.mkdir(exist_ok=True)
