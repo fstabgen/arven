@@ -68,6 +68,17 @@ ShellRoot {
             { group: "Анимации", path: "animations.enabled", label: "Анимации", type: "bool" },
             { group: "Анимации", path: "animations.duration_ms", label: "Длительность, мс", type: "int", from: 0, to: 1000, step: 10 }
         ] },
+        { category: "Рабочий стол", title: "Экран блокировки", icon: "M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4", fields: [
+            { group: "Фон", path: "lock.blur", label: "Размытие обоев, %", type: "slider", from: 0, to: 100 },
+            { group: "Фон", path: "lock.dim", label: "Затемнение, %", type: "slider", from: 0, to: 90 },
+            { group: "Что показывать", path: "lock.intro", label: "Водопад перед блокировкой", type: "bool" },
+            { group: "Что показывать", path: "lock.shapes", label: "Фигуры в углах", type: "bool" },
+            { group: "Что показывать", path: "lock.media", label: "Что сейчас играет", type: "bool" },
+            { group: "Что показывать", path: "lock.battery", label: "Заряд батареи", type: "bool" },
+            { group: "Когда блокировать", path: "power.lock_min", label: "Блокировать через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
+            { group: "Когда блокировать", path: "power.lock_before_sleep", label: "Блокировать перед сном", type: "bool" },
+            { group: "Проверка", path: "lock", label: "Посмотреть, ничего не блокируя", type: "preview" }
+        ] },
         { category: "Устройства", title: "Экраны", icon: "M3 4h18v12H3zM8 20h8M12 16v4", page: "Displays.qml", fields: [] },
         { category: "Устройства", title: "Звук", icon: "M4 9h4l5-4v14l-5-4H4zM16 9q3 3 0 6M18.500 6.500q5 5.500 0 11", page: "Sound.qml", fields: [] },
         { category: "Устройства", title: "Wi-Fi", icon: "M3 9q9-8 18 0M6 13q6-5 12 0M9.500 16.500q2.500-2 5 0M12 20h.01", page: "Wifi.qml", fields: [] },
@@ -93,9 +104,7 @@ ShellRoot {
         { category: "Система", title: "Питание", icon: "M12 3v8M7 6a8 8 0 1 0 10 0", fields: [
             { group: "Режим", path: "power", label: "Режим", type: "profile" },
             { group: "Простой", path: "power.screen_off_min", label: "Гасить экран через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
-            { group: "Простой", path: "power.lock_min", label: "Блокировать через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
-            { group: "Простой", path: "power.sleep_min", label: "Усыплять через, мин (0 = никогда)", type: "int", from: 0, to: 480, step: 5 },
-            { group: "Простой", path: "power.lock_before_sleep", label: "Блокировать перед сном", type: "bool" }
+            { group: "Простой", path: "power.sleep_min", label: "Усыплять через, мин (0 = никогда)", type: "int", from: 0, to: 480, step: 5 }
         ] },
         { category: "Система", title: "Программы", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
             { group: "По умолчанию", path: "apps.terminal", label: "Терминал" },
@@ -348,7 +357,7 @@ ShellRoot {
                                         Layout.fillWidth: row.tall
                                         Layout.preferredWidth: row.tall ? -1 : (field.type ? implicitWidth : 280)
                                         Layout.alignment: Qt.AlignRight
-                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField, profile: profileField, slider: sliderField })[field.type] || textField
+                                        sourceComponent: ({ int: intField, bool: boolField, lines: linesField, wallpaper: wallpaperField, color: colorField, choice: choiceField, tiles: tilesField, panel: panelField, buttons: buttonsField, layouts: layoutsField, switch: switchField, key: keyField, profile: profileField, slider: sliderField, preview: previewField })[field.type] || textField
                                     }
                                 }
                             }
@@ -397,6 +406,23 @@ ShellRoot {
         }
     }
 
+    Component {
+        id: previewField
+        RowLayout {
+            Item { Layout.fillWidth: true }
+            ArButton {
+                text: "Применить и открыть пробу"
+                primary: true
+                onClicked: { app.apply(); open.restart() }
+            }
+            // даём настройкам записаться, потом открываем
+            Timer {
+                id: open
+                interval: 1200
+                onTriggered: Quickshell.execDetached([app.root + "/bin/arven-lock", "--preview"])
+            }
+        }
+    }
     Component {
         id: sliderField
         RowLayout {

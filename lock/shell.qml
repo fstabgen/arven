@@ -20,7 +20,31 @@ ShellRoot {
     property bool opened: false         // пароль подошёл, доигрываем анимацию
 
     // перед сном (и без анимаций) блокируем сразу, без вступления
-    readonly property bool instant: Quickshell.env("ARVEN_LOCK_INSTANT") === "1"
+    readonly property bool instant: Quickshell.env("ARVEN_LOCK_INSTANT") === "1" || look.intro === false
+
+    // настройки читаются сразу: фон нужен уже в первом кадре
+    FileView {
+        id: settingsFile
+        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/arven/settings.json"
+        blockLoading: true
+        printErrors: false
+    }
+    readonly property var saved: {
+        try { return JSON.parse(settingsFile.text()) } catch (error) { return ({}) }
+    }
+    readonly property var look: saved.lock || ({})
+    // обои ищутся так же, как в arven-wallpaper
+    readonly property string picture: {
+        const desktop = saved.desktop || ({ wallpaper: "dusk.png", logo: false })
+        let name = desktop.wallpaper || ""
+        if (!name) return ""
+        if (name.startsWith("~")) name = Quickshell.env("HOME") + name.slice(1)
+        if (!name.startsWith("/"))
+            name = Quickshell.shellDir + "/../wallpapers/" + (desktop.logo === false ? "plain/" : "") + name
+        return "file://" + name.split("/").map(encodeURIComponent).join("/")
+    }
+    readonly property real blurAmount: (look.blur ?? 70) / 100
+    readonly property real dimAmount: (look.dim ?? 40) / 100
     property bool engaged: false        // сессия должна быть заблокирована
     property bool introRunning: false
     property bool veiled: false         // поверх рабочего стола висит размытие
@@ -133,6 +157,12 @@ ShellRoot {
             anchors.fill: parent
             context: root
             instant: root.instant
+            picture: root.picture
+            blur: root.blurAmount
+            dim: root.dimAmount
+            shapes: root.look.shapes !== false
+            media: root.look.media !== false
+            charge: root.look.battery !== false
         }
         Veil {
             anchors.fill: parent
@@ -176,7 +206,7 @@ ShellRoot {
             Loader {
                 anchors.fill: parent
                 active: root.introRunning
-                sourceComponent: Intro {}
+                sourceComponent: Intro { picture: root.picture; blur: root.blurAmount; dim: root.dimAmount }
             }
             Veil {
                 anchors.fill: parent
@@ -199,9 +229,9 @@ ShellRoot {
             color: "black"
             onClosed: Qt.quit()
 
-            property bool landed: false
+            property bool landed: root.instant
             Timer { interval: 1200; running: true; onTriggered: window.landed = true }
-            Loader { anchors.fill: parent; active: !window.landed; sourceComponent: Intro {} }
+            Loader { anchors.fill: parent; active: !window.landed; sourceComponent: Intro { picture: root.picture; blur: root.blurAmount; dim: root.dimAmount } }
             Loader {
                 anchors.fill: parent
                 active: window.landed

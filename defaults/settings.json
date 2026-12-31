@@ -41,6 +41,14 @@
     "sleep_min": 0,
     "lock_before_sleep": true
   },
+  "lock": {
+    "blur": 70,
+    "dim": 40,
+    "intro": true,
+    "shapes": true,
+    "media": true,
+    "battery": true
+  },
   "animations": {
     "enabled": true,
     "duration_ms": 150

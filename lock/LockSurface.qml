@@ -20,6 +20,13 @@ Item {
     readonly property var battery: UPower.displayDevice
 
     property bool instant: false      // без появления по частям (перед сном)
+    // из настроек: обои, размытие, приглушение и что показывать
+    property string picture: ""
+    property real blur: 0.7
+    property real dim: 0.4
+    property bool shapes: true
+    property bool media: true
+    property bool charge: true
     property bool summoned: false     // окошко вызвали щелчком
     readonly property bool entering: summoned || context.buffer !== "" || context.checking
         || context.opened || context.error !== ""
@@ -76,7 +83,20 @@ Item {
         Component.onCompleted: forceActiveFocus()
     }
 
-    Rectangle { anchors.fill: parent; color: Style.bg }
+    Backdrop { anchors.fill: parent; picture: surface.picture; blur: surface.blur; dim: surface.dim }
+
+    Foam {      // вторая фигура, в противоположном углу; крутится навстречу первой
+        kind: 2
+        tone: Style.accent
+        visible: surface.shapes
+        opacity: 0.3
+        width: 420 * surface.unit
+        height: width
+        x: -width * 0.4 - surface.pan * surface.width * 0.12
+        y: surface.height - height * 0.52
+        scale: surface.blobIn
+        RotationAnimator on rotation { from: 360; to: 0; duration: 90000; loops: Animation.Infinite; running: true }
+    }
 
     Rectangle {      // фигура в углу: медленно вращается и «дышит» формой
         id: blob
@@ -85,6 +105,8 @@ Item {
         x: surface.width - width * 0.85 - surface.pan * surface.width * 0.12
         y: -height * 0.2
         scale: surface.blobIn
+        visible: surface.shapes
+        opacity: 0.85
         property real morph: 0.32
         radius: width * morph
         color: Style.card
@@ -139,7 +161,7 @@ Item {
             opacity: surface.dateIn
             spacing: 8
             Rectangle {
-                visible: surface.player !== null
+                visible: surface.media && surface.player !== null
                 anchors.right: parent.right
                 width: 320
                 height: 64
@@ -172,7 +194,7 @@ Item {
                 }
             }
             Rectangle {
-                visible: surface.battery !== null && surface.battery.isLaptopBattery
+                visible: surface.charge && surface.battery !== null && surface.battery.isLaptopBattery
                 anchors.right: parent.right
                 width: charge.implicitWidth + 40
                 height: 44

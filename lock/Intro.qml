@@ -2,41 +2,52 @@ import QtQuick
 import QtQuick.Shapes
 import "ui"
 
-// Перед блокировкой: сверху вниз льётся «вода» цвета экрана блокировки с пеной из фигур MD3.
+// Перед блокировкой: сверху вниз льётся фон экрана блокировки с пеной из фигур MD3.
 Item {
     id: intro
     clip: true
     property real flow: 0          // 0 вода над экраном, 1 залила всё
     property real time: 0
+    property string picture: ""
+    property real blur: 0.7
+    property real dim: 0.4
     readonly property real front: flow * (height + 320) - 60
 
     NumberAnimation on flow { to: 1; duration: 1100; easing.type: Easing.InOutSine }
     NumberAnimation on time { from: 0; to: 12; duration: 1200 }
 
-    // три слоя волн: дальние чуть впереди и светлее, передний — сам фон
-    Repeater {
-        model: 3
-        Item {
-            id: layer
-            required property int index
-            readonly property color tone: [Style.soft, Style.card, Style.bg][index]
-            readonly property real edge: intro.front + (2 - index) * 46
+    // «вода»: фон стоит на месте, а открывается сверху вниз
+    Item {
+        width: intro.width
+        height: Math.max(0, Math.min(intro.height, intro.front))
+        clip: true
+        Backdrop {
             width: intro.width
-            Rectangle { width: parent.width; height: Math.max(0, layer.edge); color: layer.tone }
-            Shape {
-                y: layer.edge - 1
-                // гребень шире экрана и катится вбок
-                x: -((intro.time * (30 + layer.index * 18)) % 240)
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    strokeColor: "transparent"
-                    fillColor: layer.tone
-                    PathSvg {
-                        path: {
-                            let d = "M0 0"
-                            for (let x = 0; x < intro.width + 240; x += 240) d += " q60 70 120 20 q60 -50 120 -20"
-                            return d + " L" + (intro.width + 480) + " 0 Z"
-                        }
+            height: intro.height
+            picture: intro.picture
+            blur: intro.blur
+            dim: intro.dim
+        }
+    }
+
+    // гребни волн под краем воды: дальний чуть ниже и светлее
+    Repeater {
+        model: 2
+        Shape {
+            id: crest
+            required property int index
+            y: intro.front - 1 + (1 - index) * 34
+            x: -((intro.time * (30 + index * 22)) % 240)
+            opacity: index ? 0.95 : 0.6
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: crest.index ? Style.card : Style.soft
+                PathSvg {
+                    path: {
+                        let d = "M0 0"
+                        for (let x = 0; x < intro.width + 240; x += 240) d += " q60 70 120 20 q60 -50 120 -20"
+                        return d + " Z"
                     }
                 }
             }

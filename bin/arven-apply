@@ -214,6 +214,8 @@ def build(s):
 
     if s["panel"]["mode"] not in ("solid", "float", "center", "islands", "dock"):
         sys.exit("panel.mode: solid, float, islands или dock")
+    if not 0 <= int(s["lock"]["blur"]) <= 100 or not 0 <= int(s["lock"]["dim"]) <= 90:
+        sys.exit("lock.blur: от 0 до 100, lock.dim: от 0 до 90")
     if not 30 <= int(s["panel"].get("opacity", 100)) <= 100:
         sys.exit("panel.opacity: от 30 до 100")
     # размытие берёт весь прямоугольник окна, поэтому только для заполненной панели
