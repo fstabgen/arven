@@ -53,6 +53,7 @@ ScrollView {
         // большой ноутбук или монитор
         Item {
             Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Season.hat ? 42 : 0     // место для шапки
             implicitWidth: 360
             implicitHeight: 224
             Rectangle {
@@ -88,6 +89,13 @@ ScrollView {
             }
             Rectangle { visible: !page.laptop; anchors { top: screen.bottom; horizontalCenter: parent.horizontalCenter } width: 24; height: 24; color: Style.hover }
             Rectangle { visible: !page.laptop; anchors { bottom: parent.bottom; bottomMargin: -10; horizontalCenter: parent.horizontalCenter } width: 120; height: 10; radius: 5; color: Style.hover }
+            // новогодняя шапка набекрень на левом углу экрана
+            SantaHat {
+                visible: Season.hat
+                x: screen.x - 30
+                y: -35
+                rotation: -24
+            }
         }
 
         GridLayout {

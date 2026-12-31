@@ -26,6 +26,7 @@ ShellRoot {
     property string find: ""         // настройка, к которой надо прокрутить
     // у этих разделов нет списка настроек, поэтому ищутся по словам
     readonly property var keywords: ({
+        "NewYear.qml": "новогоднее оформление снег снеговик гирлянда шапка метель елка плитки праздник зима",
         "System.qml": "о компьютере версия обновление процессор память диск ядро",
         "Cursor.qml": "мышь указатель тема размер bibata",
         "Displays.qml": "монитор разрешение масштаб частота герцы ночной свет",
@@ -58,6 +59,7 @@ ShellRoot {
     // Новая настройка = одна строка здесь. group — заголовок блока.
     readonly property var pages: [
         { category: "Arven", title: "Система", icon: "M3 4h18v12H3zM8 20h8M12 16v4", page: "System.qml", fields: [] },
+        { category: "Оформление", title: "Новый год", icon: "M12 3l5 7h-3l5 7H5l5-7H7zM12 17v4", page: "NewYear.qml", fields: [] },
         { category: "Оформление", title: "Обои и цвета", icon: "M12 3a9 9 0 1 0 0 18c2 0 2-1.500 1.500-2.500S14 16 15.500 16H18a3 3 0 0 0 3-3c0-6-4-10-9-10zM7.500 11h.01M10 7.500h.01M15 7.500h.01", fields: [
             { group: "Обои", path: "desktop.wallpaper", label: "Обои", type: "wallpaper" },
             { group: "Обои", path: "desktop.logo", label: "Логотип ARVEN на встроенных обоях", type: "bool" },

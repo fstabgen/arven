@@ -576,6 +576,13 @@ Item {
                 onCanceled: window.banding = false
             }
 
+            // новогодний снег: над обоями, под значками
+            Loader {
+                anchors.fill: parent
+                active: Season.snow
+                sourceComponent: SnowScene { shell: desk.shell; output: window.screen.name }
+            }
+
             // ---- куда встанут значки ----
             component Spot: Rectangle {
                 property point at

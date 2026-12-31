@@ -71,6 +71,18 @@ class App(get.UI):
         self.kind, self.pick = 0, 0
 
     # ─────────────────────────── общее ───────────────────────────
+    def frame(self, *args, **kwargs):
+        g, wx, wy, ww, wh = super().frame(*args, **kwargs)
+        # справа от логотипа: окно установщика не трогаем, на маленьком экране ёлки нет
+        if pr.holidays() and wy >= 10 and g.w >= 80:
+            left = g.w - len(pr.TREE[0]) - 2
+            colors = {"*": "e8c45a", "o": "ef6b73", "|": "f0955a"}
+            for row, line in enumerate(pr.TREE, 1):
+                for column, char in enumerate(line):
+                    if char != " ":
+                        g.put(left + column, row, char, colors.get(char, "6fcf7f"))
+        return g, wx, wy, ww, wh
+
     def screen(self, page, hint, width=100, height=30):
         """окно как у get.py, только больше. возвращает холст и поле внутри окна."""
         g, wx, wy, ww, wh = self.frame(page, width, height, "установка" if self.real else NOTE)

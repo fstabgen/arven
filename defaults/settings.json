@@ -89,6 +89,15 @@
     "enabled": true,
     "keep": false
   },
+  "holiday": {
+    "mode": "auto",
+    "snow": true,
+    "snowmen": true,
+    "garland": true,
+    "tiles": true,
+    "blizzard": true,
+    "hat": true
+  },
   "autostart": [],
   "panel": {
     "mode": "float",

@@ -77,6 +77,13 @@ PanelWindow {
         border.color: Style.line
         Behavior on y { NumberAnimation { duration: dock.shell.settings.animations.enabled ? 180 : 0; easing.type: Easing.OutCubic } }
 
+        Garland {
+            z: 1
+            x: 12
+            width: parent.width - 24
+            visible: Season.garland
+        }
+
         Row {
             id: row
             anchors.centerIn: parent

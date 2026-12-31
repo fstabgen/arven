@@ -224,6 +224,7 @@ def build(s):
         plugins.append("blur")
     check_tiles(s["launcher"]["tiles"])
     check_night(s["night"])
+    check_holiday(s["holiday"])
     height = int(win["title_height"])
     decorator = "pixdecor" if win["rounded"] and pixdecor_ready() else "decoration"
     plugins[plugins.index("decoration")] = decorator
@@ -398,6 +399,13 @@ def check_tiles(tiles):
     for tile in tiles:
         if tile["type"] not in needed or any(key not in tile for key in needed[tile["type"]]):
             raise ValueError(f"неверная плитка: {tile}")
+
+
+def check_holiday(holiday):
+    if holiday["mode"] not in ("auto", "on", "off"):
+        raise ValueError("holiday.mode: auto, on или off")
+    if any(not isinstance(value, bool) for key, value in holiday.items() if key != "mode"):
+        raise ValueError("holiday: украшения включаются true или false")
 
 
 def pixdecor_ready():

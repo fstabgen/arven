@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "ui"
 
 // Фоновая служба Arven: панель, «Пуск», скриншоты и переходы.
 ShellRoot {
@@ -53,6 +54,15 @@ ShellRoot {
     Variants {
         model: app.docked ? Quickshell.screens : []
         Dock {
+            required property var modelData
+            screen: modelData
+            shell: app
+        }
+    }
+
+    Variants {
+        model: app.settings && Season.snow ? Quickshell.screens.slice(1) : []
+        Snow {
             required property var modelData
             screen: modelData
             shell: app

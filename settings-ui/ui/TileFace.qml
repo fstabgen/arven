@@ -31,7 +31,7 @@ Item {
     SystemClock { id: time; precision: SystemClock.Minutes }
 
     Shape {
-        visible: face.kind === "clock" || face.kind === "weather"
+        visible: (face.kind === "clock" && !Season.tiles) || face.kind === "weather"
         readonly property real r: Math.min(face.width, face.height) / 2 - 10
         anchors.centerIn: parent
         width: 2 * (r + 5)
@@ -43,14 +43,38 @@ Item {
             PathSvg { path: face.cookie(Math.max(1, Math.min(face.width, face.height) / 2 - 10), face.kind === "clock" ? 12 : 6, 5) }
         }
     }
+    // в сезон часы — ёлочный шар
+    Item {
+        visible: face.kind === "clock" && Season.tiles
+        anchors.fill: parent
+        readonly property real d: Math.min(width, height) - 30
+        Rectangle {     // петелька
+            x: (parent.width - width) / 2; y: (parent.height - parent.d) / 2 - 8
+            width: 14; height: 14; radius: 7
+            color: "transparent"; border.width: 2; border.color: Style.gold
+        }
+        Rectangle {
+            id: ball
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: 6
+            width: parent.d; height: width; radius: width / 2
+            color: "#B94A3E"
+            Rectangle { x: parent.width * 0.16; y: parent.height * 0.2; width: parent.width * 0.14; height: width * 1.6; radius: width / 2; rotation: 35; color: "#FFFFFF"; opacity: 0.25 }
+        }
+        Rectangle {     // крышечка
+            x: (parent.width - width) / 2; y: ball.y - 5
+            width: 28; height: 11; radius: 3; color: Style.gold
+        }
+    }
     Column {
+        anchors.verticalCenterOffset: Season.tiles ? 6 : 0
         visible: face.kind === "clock"
         anchors.centerIn: parent
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: Qt.formatTime(time.date, "HH\nmm")
             horizontalAlignment: Text.AlignHCenter
-            color: Style.onAccent
+            color: Season.tiles ? "#FFFFFF" : Style.onAccent
             font.pixelSize: 40
             font.weight: Font.Bold
             lineHeight: 0.85
@@ -58,7 +82,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: time.date.toLocaleDateString(Qt.locale("ru_RU"), "ddd, d MMM")
-            color: Style.onAccent
+            color: Season.tiles ? "#FFFFFF" : Style.onAccent
             font.pixelSize: 12
         }
     }
@@ -287,6 +311,14 @@ Item {
             running: face.kind === "matrix" && face.running
             onTriggered: matrix.text = matrix.text.replace(/[01]/g, () => Math.random() < 0.5 ? "0" : "1")
         }
+    }
+
+    // снежная шапка поверх любой плитки, кроме шара с часами
+    SnowCap {
+        visible: Season.tiles && face.kind !== "clock"
+        width: parent.width
+        height: 20
+        seed: face.kind.length * 5 + face.kind.charCodeAt(0)
     }
 
     function percent(value) { return value === undefined || value === null ? "—" : Math.round(value) + "%" }

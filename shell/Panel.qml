@@ -162,6 +162,18 @@ PanelWindow {
         items: panel.widgets(panel.names.right)
     }
 
+    // гирлянда лежит поверх капсул, но мышь не перехватывает; на островах — своя на каждом
+    Repeater {
+        model: !Season.garland ? [] : panel.mode === "islands" ? [leftSide, middle, rightSide] : [null]
+        Garland {
+            required property var modelData
+            x: !modelData ? (panel.filled ? 0 : 16) : modelData === leftSide ? 16
+               : modelData === middle ? (panel.width - width) / 2 : panel.width - width - 16
+            width: modelData ? Math.max(0, modelData.width - 24) : panel.width - 2 * x
+            visible: width > 0
+        }
+    }
+
     // закреплённые программы
     Component {
         id: apps

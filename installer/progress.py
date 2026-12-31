@@ -1,4 +1,6 @@
 """вид экрана установки: полоса, которая превращается в горы, и советы."""
+import datetime
+import os
 
 # вершины как (доля ширины, высота 0..1): предгорья, малая гора и главная — на 95%
 RIDGE = ((0.0, 0.14), (0.14, 0.42), (0.24, 0.30), (0.40, 0.72), (0.54, 0.30), (0.62, 0.30), (0.73, 0.62),
@@ -36,6 +38,25 @@ TIPS = {
              "окна идут лентой: листайте её Super+←/→."),
     "Mango": ("настройки Mango лежат в ~/.config/mango.",),
 }
+
+
+# ёлка в углу экрана: знак и строки. * звезда, o шары, | ствол
+TREE = ("    *    ",
+        "   /o\\   ",
+        "  /  o\\  ",
+        "  /o  \\  ",
+        " /   o \\ ",
+        "/_o___o_\\",
+        "   |||   ")
+
+
+def holidays(today=None):
+    """с 1 декабря по 15 января. ARVEN_HOLIDAY=1 или 0 — проверить в любой день."""
+    forced = os.environ.get("ARVEN_HOLIDAY")
+    if forced in ("0", "1"):
+        return forced == "1"
+    today = today or datetime.date.today()
+    return today.month == 12 or (today.month == 1 and today.day <= 15)
 
 
 def tips(desktop, wm=None):

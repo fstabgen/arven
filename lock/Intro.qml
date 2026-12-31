@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import "ui"
 
 // Перед блокировкой: сверху вниз льётся фон экрана блокировки с пеной из фигур MD3.
+// В новогодний сезон вместо воды и пены приходит метель.
 Item {
     id: intro
     clip: true
@@ -42,7 +43,8 @@ Item {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeColor: "transparent"
-                fillColor: crest.index ? Style.card : Style.soft
+                fillColor: Season.blizzard ? (crest.index ? "#EEF3FB" : "#AEBDD9")
+                                          : crest.index ? Style.card : Style.soft
                 PathSvg {
                     path: {
                         let d = "M0 0"
@@ -56,7 +58,7 @@ Item {
 
     // пена: фигуры идут вместе с фронтом воды, каждая покачивается по-своему
     Repeater {
-        model: 44
+        model: Season.blizzard ? 0 : 44
         Foam {
             required property int index
             readonly property real seed: (index * 0.618) % 1
@@ -68,5 +70,11 @@ Item {
             y: intro.front + 20 + (index * 53 % 110) - 55 + 14 * Math.sin(intro.time * 2 + index)
             rotation: index * 40 + intro.time * (index % 2 ? 22 : -22)
         }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: Season.blizzard
+        sourceComponent: Blizzard { front: intro.front; time: intro.time }
     }
 }
