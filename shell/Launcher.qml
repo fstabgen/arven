@@ -453,6 +453,10 @@ Scope {
                                     const at = mapToItem(null, mouse.x, mouse.y)
                                     window.carryX = at.x
                                     window.carryY = at.y
+                                    // стол подсвечивает клетку, куда ляжет значок
+                                    const spot = mapToItem(box, mouse.x, mouse.y)
+                                    const outside = spot.x < 0 || spot.y < 0 || spot.x > box.width || spot.y > box.height
+                                    if (hub.desk) hub.desk.incoming = outside ? Qt.point(-1, -1) : Qt.point(at.x, at.y)
                                 }
                                 function lift(mouse) {
                                     carrying = true
@@ -469,11 +473,16 @@ Scope {
                                     if (pressedButtons & Qt.LeftButton && row.modelData.kind === "app"
                                             && Math.abs(mouse.x - from.x) > 24 && Math.abs(mouse.y - from.y) < 16) lift(mouse)
                                 }
-                                onCanceled: { carrying = false; window.carried = null }
+                                onCanceled: {
+                                    carrying = false
+                                    window.carried = null
+                                    if (hub.desk) hub.desk.incoming = Qt.point(-1, -1)
+                                }
                                 onReleased: mouse => {
                                     if (!carrying) return
                                     const entry = window.carried
                                     window.carried = null
+                                    if (hub.desk) hub.desk.incoming = Qt.point(-1, -1)
                                     const at = mapToItem(box, mouse.x, mouse.y)
                                     // отпустили внутри «Пуска» — передумали
                                     if (entry && hub.desk && (at.x < 0 || at.y < 0 || at.x > box.width || at.y > box.height)) {

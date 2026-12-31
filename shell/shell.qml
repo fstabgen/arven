@@ -59,7 +59,7 @@ ShellRoot {
         }
     }
 
-    Desktop { id: desktop; shell: app }
+    Desktop { id: desktop; shell: app; onLauncherRequested: launcher.toggle() }
     Screenshot { id: screenshot; shell: app }
 
     Launcher {

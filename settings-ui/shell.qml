@@ -197,7 +197,12 @@ ShellRoot {
         onExited: exitCode => app.status = exitCode === 0 ? "Сохранено" : errors.text.trim()
     }
 
-    Component.onCompleted: load()
+    Component.onCompleted: {
+        load()
+        // ARVEN_PAGE="Экраны" открывает сразу нужный раздел (меню рабочего стола)
+        const wanted = pages.findIndex(item => item.title === Quickshell.env("ARVEN_PAGE"))
+        if (wanted >= 0) page = wanted
+    }
 
     FloatingWindow {
         title: "Настройки Arven"

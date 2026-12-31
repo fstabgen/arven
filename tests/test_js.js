@@ -79,3 +79,31 @@ assert.strictEqual(K.add(start, "firefox", undefined, undefined, 8, 5).length, 3
 assert.deepStrictEqual(K.add(start, "kitty", undefined, undefined, 8, 5).pop(), { id: "kitty", col: 0, row: 3 })
 assert.strictEqual(K.add(start, "kitty", 0, 0, 8, 5)[0].apps[1], "kitty")
 assert.deepStrictEqual(K.fit([{ id: "a", col: 20, row: 9 }, { id: "b", col: 20, row: 9 }], 3, 3).map(i => [i.col, i.row]), [[2, 2], [1, 2]])
+
+// несколько значков сразу
+const M2 = load("Desk.js", "move, shift, paste, group, newFolder, inRect, sort, step, match, remove")
+const cells = list => list.map(i => [i.col, i.row])
+const three = K.defaults(5)
+assert.deepStrictEqual(cells(M2.move(three, [0, 1, 2], 1, 3, 2, 8, 5)), [[3, 1], [3, 2], [3, 3]])
+// группа не выезжает за край и сохраняет форму
+assert.deepStrictEqual(cells(M2.move(three, [0, 1, 2], 0, 20, 20, 8, 5)), [[7, 2], [7, 3], [7, 4]])
+assert.deepStrictEqual(cells(M2.move(three, [0, 1], 0, 0, 1, 8, 5))[2], [0, 2])
+// группу программ бросили на значок — всё легло в одну папку
+assert.deepStrictEqual(M2.move(three, [0, 1], 0, 0, 2, 8, 5), [{ folder: "Папка", apps: ["arven-update", "firefox", "arven-settings"], col: 0, row: 2 }])
+assert.deepStrictEqual(M2.group(three, [0, 2], "Папка").map(i => i.apps || i.id), [["firefox", "arven-update"], "arven-settings"])
+assert.deepStrictEqual(cells(M2.paste(three, [2, 1], 4, 0, 8, 5)), [[0, 0], [4, 0], [4, 1]])
+assert.deepStrictEqual(M2.remove(three, [0, 2]).map(i => i.id), ["arven-settings"])
+const two = M2.newFolder(M2.newFolder([], 0, 0, 8, 5, "Новая папка"), 0, 0, 8, 5, "Новая папка")
+assert.deepStrictEqual(two.map(i => i.folder), ["Новая папка", "Новая папка (2)"])
+assert.deepStrictEqual(M2.inRect(three, 90, 90, 20, 20, 100, 108, 12), [0])
+assert.deepStrictEqual(M2.inRect(three, 20, 20, 90, 300, 100, 108, 12), [0, 1, 2])
+assert.deepStrictEqual(M2.inRect(three, 300, 20, 400, 300, 100, 108, 12), [])
+assert.deepStrictEqual(M2.sort(foldered, ["Я", "А"], true, 5)[0].folder, "Папка")
+assert.deepStrictEqual(M2.sort(three, ["в", "а", "б"], false, 5).map(i => i.id), ["arven-settings", "arven-update", "firefox"])
+assert.strictEqual(M2.step(three, 0, 0, 1), 1)
+assert.strictEqual(M2.step(three, 0, 1, 0), 0)
+// папка остаётся той же папкой, даже если переехала или из неё что-то вынули
+const before = [{ key: "folder:1", item: foldered[0] }]
+assert.deepStrictEqual(M2.match(before, [{ folder: "Папка", apps: ["arven-settings", "kitty"], col: 5, row: 1 }], 1).keys, ["folder:1"])
+assert.deepStrictEqual(M2.match(before, [{ folder: "Другая", apps: [], col: 6, row: 0 }, three[0]], 1), { keys: ["folder:2", "firefox"], serial: 2 })
+console.log("desk ok")
