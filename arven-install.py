@@ -26,6 +26,7 @@ from installer import cache             # noqa: E402
 from installer import desktops          # noqa: E402
 from installer import places            # noqa: E402
 from installer import disks as d        # noqa: E402
+from installer import holiday           # noqa: E402
 from installer import install as inst       # noqa: E402
 from installer import progress as pr        # noqa: E402
 from installer import tetris               # noqa: E402
@@ -69,23 +70,26 @@ class App(get.UI):
         self.timezone = None
         self.desktop, self.wm = "Arven Desktop", None
         self.kind, self.pick = 0, 0
+        self.mood = holiday.FULL        # новогоднее оформление, ctrl+e переключает
 
     # ─────────────────────────── общее ───────────────────────────
+    def keys(self, *args, **kwargs):
+        pressed = super().keys(*args, **kwargs)
+        for _ in range(pressed.count(holiday.KEY)):
+            self.mood = holiday.next_mode(self.mood)
+        return [key for key in pressed if key != holiday.KEY]
+
     def frame(self, *args, **kwargs):
         g, wx, wy, ww, wh = super().frame(*args, **kwargs)
-        # справа от логотипа: окно установщика не трогаем, на маленьком экране ёлки нет
-        if pr.holidays() and wy >= 10 and g.w >= 80:
-            left = g.w - len(pr.TREE[0]) - 2
-            colors = {"*": "e8c45a", "o": "ef6b73", "|": "f0955a"}
-            for row, line in enumerate(pr.TREE, 1):
-                for column, char in enumerate(line):
-                    if char != " ":
-                        g.put(left + column, row, char, colors.get(char, "6fcf7f"))
+        if pr.holidays():
+            holiday.decorate(g, wx, wy, ww, wh, time.monotonic(), self.mood)
         return g, wx, wy, ww, wh
 
     def screen(self, page, hint, width=100, height=30):
         """окно как у get.py, только больше. возвращает холст и поле внутри окна."""
         g, wx, wy, ww, wh = self.frame(page, width, height, "установка" if self.real else NOTE)
+        if pr.holidays() and len(hint) + 16 < g.w:
+            hint += "  ·  ctrl+e ёлка"
         g.put(max(0, (g.w - len(hint)) // 2), g.h-1, hint[:g.w-1], get.DIM)    # подсказки внизу
         return g, wx+3, wy+2, ww-6, wh-5
 
