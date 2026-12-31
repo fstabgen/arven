@@ -65,6 +65,8 @@ ShellRoot {
         id: launcher
         shell: app
         quiet: notifications.quiet
+        notices: notifications.history
+        onClearNotices: notifications.clear()
         onQuietRequested: notifications.quiet = !notifications.quiet
         onScreenshot: screenshot.open()
         onClipboard: clipboard.toggle()

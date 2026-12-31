@@ -22,6 +22,8 @@ Scope {
     readonly property int speed: shell.settings && shell.settings.animations.enabled ? 160 : 0
 
     property bool quiet: false
+    property var notices: []
+    signal clearNotices()
     signal quietRequested()
     signal screenshot()
     signal clipboard()
@@ -192,6 +194,7 @@ Scope {
             // сколько места оставить под панель или док
             readonly property int clear: docked ? hub.shell.dockHeight + 14 : panelOptions.height + 9
             property bool trayOpen: false
+            property bool notesOpen: false
             readonly property string side: docked || panelOptions.mode === "center" || panelOptions.center.split(" ").includes("launcher") ? "center"
                                          : panelOptions.right.split(" ").includes("launcher") ? "right" : "left"
             readonly property var rows: hub.commandMode ? hub.commandRows(input.text) : hub.appRows(input.text)
@@ -233,12 +236,59 @@ Scope {
                     id: header
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
                     height: 48
-                    QuickRow {
-                        id: quick
+                    // панель уведомлений: по щелчку список встаёт на место плиток
+                    Rectangle {
                         width: left.width
                         height: parent.height
-                        shell: hub.shell
-                        service: hub
+                        radius: height / 2
+                        color: notesArea.containsMouse ? Style.hover : Style.card
+                        Rectangle {
+                            x: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 40
+                            height: 40
+                            radius: 20
+                            color: window.notesOpen ? Style.accent : "transparent"
+                            Shape {
+                                anchors.centerIn: parent
+                                width: 24
+                                height: 24
+                                scale: 0.85
+                                preferredRendererType: Shape.CurveRenderer
+                                ShapePath {
+                                    strokeColor: window.notesOpen ? Style.onAccent : Style.text
+                                    strokeWidth: 2
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg { path: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10.3 21a2 2 0 0 0 3.4 0" }
+                                }
+                            }
+                        }
+                        Text {
+                            x: 54
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Уведомления"
+                            color: Style.text
+                            font.pixelSize: 14
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 20
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: hub.notices.length > 0
+                            text: hub.notices.length
+                            color: Style.accent
+                            font.pixelSize: 14
+                            font.weight: Font.Bold
+                        }
+                        MouseArea {
+                            id: notesArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: window.notesOpen = !window.notesOpen
+                        }
                     }
                     ArField {
                         id: input
@@ -252,7 +302,7 @@ Scope {
                             border.width: input.activeFocus ? 2 : 0
                             border.color: Style.accent
                         }
-                        placeholderText: quick.hint || (hub.commandMode ? "команда…" : "Найти программу…")
+                        placeholderText: hub.commandMode ? "команда…" : "Найти программу…"
                         font.pixelSize: 15
                         font.family: hub.commandMode ? "JetBrains Mono" : Qt.application.font.family
                         Component.onCompleted: forceActiveFocus()
@@ -293,6 +343,7 @@ Scope {
                     width: tiles.implicitWidth
                     LauncherTiles {
                         id: tiles
+                        visible: !window.notesOpen
                         anchors { left: parent.left; top: parent.top; bottom: media.visible ? media.top : parent.bottom; bottomMargin: media.visible ? 8 : 0 }
                         width: implicitWidth
                         shell: hub.shell
@@ -301,10 +352,22 @@ Scope {
                     Loader {
                         id: media
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                        active: hub.shell.settings.launcher.media
+                        active: hub.shell.settings.launcher.media && !window.notesOpen
                         visible: active
                         height: active ? 112 : 0
                         sourceComponent: MediaTile { shell: hub.shell }
+                    }
+                    Loader {
+                        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: quick.top; bottomMargin: 8 }
+                        active: window.notesOpen
+                        sourceComponent: NoticeList { service: hub }
+                    }
+                    Loader {
+                        id: quick
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        active: window.notesOpen
+                        height: 112
+                        sourceComponent: QuickGrid { shell: hub.shell; service: hub }
                     }
                 }
 

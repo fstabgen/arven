@@ -11,6 +11,23 @@ Scope {
     id: root
     property var shell
     property bool quiet: false   // «не беспокоить»: показываются только срочные
+    property var history: []     // для списка в «Пуске», новые сверху; живёт до перезапуска оболочки
+
+    // копируем текст: сам объект уведомления пропадает вместе с карточкой
+    function remember(notification) {
+        const image = String(notification.image || "")
+        const own = image.startsWith("/") || image.startsWith("file:")   // остальные картинки живут только с карточкой
+        const icon = notification.appIcon || notification.desktopEntry
+        const entry = { id: notification.id, title: notification.summary || notification.appName, body: notification.body,
+                        picture: own ? image : icon ? Quickshell.iconPath(icon, true) : "",
+                        time: Qt.formatDateTime(new Date(), "HH:mm") }
+        history = [entry].concat(history.filter(old => old.id !== entry.id)).slice(0, 50)
+    }
+
+    function clear() {
+        history = []
+        for (const notification of Array.from(server.trackedNotifications.values)) notification.dismiss()
+    }
 
     NotificationServer {
         id: server
@@ -18,6 +35,7 @@ Scope {
         actionsSupported: true      // только действие по щелчку, кнопок нет
         imageSupported: true
         onNotification: notification => {
+            if (!notification.transient) root.remember(notification)   // в «не беспокоить» тоже запоминаем
             if (!root.quiet || notification.urgency === NotificationUrgency.Critical)
                 notification.tracked = true
         }
