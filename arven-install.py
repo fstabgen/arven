@@ -30,6 +30,7 @@ from installer import disks as d        # noqa: E402
 from installer import holiday           # noqa: E402
 from installer import install as inst       # noqa: E402
 from installer import mirrors           # noqa: E402
+from installer import netmeter          # noqa: E402
 from installer import progress as pr        # noqa: E402
 from installer import tetris               # noqa: E402
 from installer import software as sw    # noqa: E402
@@ -989,12 +990,15 @@ class App(get.UI):
         for text in job.r.history.copy():
             text = "".join(c if c.isprintable() else " " for c in re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text))
             lines += [text[at:at + width] for at in range(0, max(1, len(text)), width)]
+        height -= 1                                 # внизу строка загрузки
         view["last"] = max(0, len(lines) - height)
         top = view["last"] if view["top"] is None else min(view["top"], view["last"])
         for row, text in enumerate(lines[top:top + height], y - 1):
             g.put(x, row, text, get.WHITE if text.startswith("$ ") else get.TEXT)
         if view["ask"]:
             g.put(x, y + height - 1, "прервать установку? y — да, другая клавиша — нет"[:width], get.WHITE)
+        elif self.real:
+            g.put(x, y + height - 1, job.r.meter.line()[:width], get.WHITE)
         return g
 
     def draw_install(self, job, state, view, tips):
@@ -1070,7 +1074,13 @@ class App(get.UI):
         if view["ask"] and not over:
             g.put(x, y + height - 1, "прервать установку? y — да, другая клавиша — нет"[:width], get.WHITE)
         elif not over and not view["playing"]:
-            g.put(x, y + height - 1, job.r.line[:width], get.DIM)
+            last, shade = job.r.line, get.DIM
+            if self.real:
+                if height >= 18:                      # над последней строкой, ниже советов
+                    g.put(x, y + height - 2, job.r.meter.line()[:width], get.HEAD)
+                elif netmeter.download_size(last) is None and "downloading" not in last:
+                    last, shade = job.r.meter.line(), get.HEAD     # на низком экране места на одну строку
+            g.put(x, y + height - 1, last[:width], shade)
         return g
 
     def draw_tetris(self, g, x, y, width, view, state, value, now):

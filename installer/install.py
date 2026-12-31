@@ -14,6 +14,7 @@ import time
 
 from . import desktops
 from . import mirrors
+from . import netmeter
 from .cache import Hashed
 from . import disks as d
 from . import software as sw
@@ -81,11 +82,15 @@ class Runner:
         self.recent = collections.deque(maxlen=200)     # вывод последней команды
         self.history = collections.deque(maxlen=2000)   # для подробного лога на экране
         self.skippable, self.skipping = "", None        # что можно пропустить и когда об этом попросили
+        self.meter = netmeter.Meter()                   # скорость и объём загрузки
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
 
     def log(self, text):
         self.line = text
         self.history.append(text)
+        expected = netmeter.download_size(text)
+        if expected:
+            self.meter.start(expected)
         with open(self.log_path, "a", encoding="utf-8") as file:
             file.write(text + "\n")
 
@@ -151,6 +156,10 @@ class Runner:
     def _once(self, argv, input, capture):
         self.recent.clear()
         env = dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8", GIT_TERMINAL_PROMPT="0")
+        self.meter.start(0)
+        # без этого pacman держит «… downloading...» в буфере и на экране висит одно «Retrieving packages»
+        if not capture and shutil.which("stdbuf"):
+            argv = ["stdbuf", "-oL", "-eL"] + argv
         try:
             # своя сессия: программы не лезут в клавиатуру и не получают ctrl+c напрямую
             self.proc = subprocess.Popen(
@@ -174,6 +183,7 @@ class Runner:
             if text:
                 self.recent.append(text.split("\r")[-1])
                 self.log(text.split("\r")[-1])
+        self.proc.stdout.close()
         return self.proc.wait(), ""
 
     def write(self, path, text, mode=0o644, append=False):
