@@ -195,6 +195,11 @@ Scope {
             readonly property int clear: docked ? hub.shell.dockHeight + 14 : panelOptions.height + 9
             property bool trayOpen: false
             property bool notesOpen: false
+            // переход к уведомлениям: сначала уходит старое, потом приходит новое
+            property real shift: notesOpen ? 1 : 0
+            readonly property real leaving: Math.min(1, shift * 2)
+            readonly property real coming: Math.max(0, shift * 2 - 1)
+            Behavior on shift { NumberAnimation { duration: hub.speed * 2.5; easing.type: Easing.InOutCubic } }
             readonly property string side: docked || panelOptions.mode === "center" || panelOptions.center.split(" ").includes("launcher") ? "center"
                                          : panelOptions.right.split(" ").includes("launcher") ? "right" : "left"
             readonly property var rows: hub.commandMode ? hub.commandRows(input.text) : hub.appRows(input.text)
@@ -249,6 +254,7 @@ Scope {
                             height: 40
                             radius: 20
                             color: window.notesOpen ? Style.accent : "transparent"
+                            Behavior on color { ColorAnimation { duration: hub.speed } }
                             Shape {
                                 anchors.centerIn: parent
                                 width: 24
@@ -343,7 +349,10 @@ Scope {
                     width: tiles.implicitWidth
                     LauncherTiles {
                         id: tiles
-                        visible: !window.notesOpen
+                        visible: window.leaving < 1
+                        opacity: 1 - window.leaving
+                        scale: 1 - 0.08 * window.leaving
+                        transformOrigin: Item.Top
                         anchors { left: parent.left; top: parent.top; bottom: media.visible ? media.top : parent.bottom; bottomMargin: media.visible ? 8 : 0 }
                         width: implicitWidth
                         shell: hub.shell
@@ -352,20 +361,26 @@ Scope {
                     Loader {
                         id: media
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                        active: hub.shell.settings.launcher.media && !window.notesOpen
+                        active: hub.shell.settings.launcher.media && window.leaving < 1
                         visible: active
                         height: active ? 112 : 0
+                        opacity: 1 - window.leaving
+                        transform: Translate { y: 24 * window.leaving }
                         sourceComponent: MediaTile { shell: hub.shell }
                     }
                     Loader {
                         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: quick.top; bottomMargin: 8 }
-                        active: window.notesOpen
+                        active: window.coming > 0
+                        opacity: window.coming
+                        transform: Translate { y: 28 * (1 - window.coming) }
                         sourceComponent: NoticeList { service: hub }
                     }
                     Loader {
                         id: quick
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                        active: window.notesOpen
+                        active: window.coming > 0
+                        opacity: window.coming
+                        transform: Translate { y: 24 * (1 - window.coming) }
                         height: 112
                         sourceComponent: QuickGrid { shell: hub.shell; service: hub }
                     }
