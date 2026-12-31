@@ -7,15 +7,13 @@ import Quickshell.Services.UPower
 import "../ui"
 
 // О компьютере и об Arven.
-ScrollView {
+ArScrollView {
     id: page
     property var app
     property var info: ({})
     property string version: ""
     property bool update: false
     readonly property bool laptop: UPower.displayDevice !== null && UPower.displayDevice.isLaptopBattery
-    contentWidth: availableWidth
-    clip: true
 
     Process {
         running: true

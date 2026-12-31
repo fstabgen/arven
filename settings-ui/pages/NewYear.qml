@@ -5,14 +5,12 @@ import "../ui"
 
 // «Новый год»: один переключатель на всё, под ним каждое украшение отдельно.
 // Изменения применяются сразу.
-ScrollView {
+ArScrollView {
     id: page
     property var app
     property var holiday: ({})
     readonly property string mode: holiday.mode || "auto"
     readonly property bool on: mode === "on" || (mode === "auto" && Season.inSeason)
-    contentWidth: availableWidth
-    clip: true
 
     onAppChanged: if (app) holiday = Object.assign({}, app.values.holiday)
 

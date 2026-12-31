@@ -8,7 +8,7 @@ import "Displays.js" as Displays
 
 // Экраны рисуются как есть: их можно перетаскивать. Новый режим держится 15 секунд,
 // и если его не подтвердить (картинки нет), всё возвращается назад.
-ScrollView {
+ArScrollView {
     id: page
     property var app
     property var screens: []
@@ -20,8 +20,6 @@ ScrollView {
     property string problem: ""
     readonly property var screen: screens[picked]
     readonly property int enabledCount: screens.filter(s => s.enabled).length
-    clip: true
-    contentWidth: availableWidth
 
     onCountdownChanged: if (app) app.locked = countdown > 0
     onAppChanged: if (app && app.loaded) night = Object.assign({}, app.values.night)

@@ -228,14 +228,15 @@ ShellRoot {
                 Flickable {
                     anchors.fill: parent
                     anchors.margins: 12
+                    anchors.rightMargin: 2
                     contentHeight: menu.height
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ArScrollBar {}
 
                     Column {
                         id: menu
-                        width: parent.width
+                        width: parent.width - 10      // справа место под ползунок
                         spacing: 4
                         ArField {
                             id: search
@@ -375,13 +376,12 @@ ShellRoot {
                     }
                 }
 
-                ScrollView {
+                ArScrollView {
                     id: scroll
                     visible: !app.pages[app.page].page
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    clip: true
-                    contentWidth: availableWidth
+                    Layout.rightMargin: -gutter
 
                     ColumnLayout {
                         width: scroll.availableWidth
@@ -479,6 +479,8 @@ ShellRoot {
                     onLoaded: if (item.hasOwnProperty("app")) item.app = app
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    // ползунок прокручиваемых страниц уходит в поле окна
+                    Layout.rightMargin: item && item.gutter ? -item.gutter : 0
                 }
 
                 Text {

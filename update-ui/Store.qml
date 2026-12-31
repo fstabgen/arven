@@ -135,14 +135,15 @@ Item {
         ListView {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.rightMargin: -12      // ползунок стоит правее карточек
             clip: true
             spacing: 6
             model: store.shown
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: ArScrollBar {}
             delegate: Rectangle {
                 id: row
                 required property var modelData
-                width: ListView.view.width
+                width: ListView.view.width - 12
                 height: 56
                 radius: Style.radius
                 color: over.containsMouse ? Style.hover : Style.card
@@ -259,13 +260,14 @@ Item {
             ListView {
                 anchors.fill: parent
                 anchors.margins: 10
+                anchors.rightMargin: 2
                 clip: true
                 model: store.log
                 onCountChanged: Qt.callLater(positionViewAtEnd)
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ArScrollBar {}
                 delegate: Text {
                     required property string modelData
-                    width: ListView.view.width
+                    width: ListView.view.width - 12
                     text: modelData
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere

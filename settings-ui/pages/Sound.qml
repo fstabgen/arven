@@ -5,13 +5,11 @@ import Quickshell.Services.Pipewire
 import "../ui"
 
 // Выход, микрофон и громкость каждой программы. Всё меняется сразу.
-ScrollView {
+ArScrollView {
     id: page
     readonly property var devices: Pipewire.nodes.values.filter(node => node.audio && !node.isStream)
     // программы, которые сейчас играют в выбранный выход
     readonly property var players: links.linkGroups.map(group => group.source).filter(node => node && node.audio)
-    clip: true
-    contentWidth: availableWidth
 
     PwNodeLinkTracker { id: links; node: Pipewire.defaultAudioSink }
     PwObjectTracker { objects: page.devices.concat(page.players) }

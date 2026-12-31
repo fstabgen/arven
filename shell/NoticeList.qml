@@ -19,16 +19,17 @@ Item {
 
     ListView {
         id: list
-        anchors { left: parent.left; right: parent.right; top: clear.bottom; topMargin: 8; bottom: parent.bottom }
+        // на 12 px шире: ползунок стоит правее карточек и кнопки «Очистить»
+        anchors { left: parent.left; right: parent.right; top: clear.bottom; topMargin: 8; bottom: parent.bottom; rightMargin: -12 }
         clip: true
         spacing: 6
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: ArScrollBar {}
         model: root.service.notices
         delegate: Rectangle {
             id: note
             required property var modelData
-            width: ListView.view.width
+            width: ListView.view.width - 12
             height: Math.max(56, words.implicitHeight + 20)
             radius: 20
             color: Style.card
