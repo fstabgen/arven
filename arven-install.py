@@ -9,6 +9,7 @@
 """
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -28,6 +29,7 @@ from installer import places            # noqa: E402
 from installer import disks as d        # noqa: E402
 from installer import holiday           # noqa: E402
 from installer import install as inst       # noqa: E402
+from installer import mirrors           # noqa: E402
 from installer import progress as pr        # noqa: E402
 from installer import tetris               # noqa: E402
 from installer import software as sw    # noqa: E402
@@ -62,6 +64,7 @@ class App(get.UI):
         self.colors = {}
         self.chosen = sw.defaults()
         self.aur = "yay"
+        self.mirror = "auto"            # «auto», «keep» или адрес зеркала
         self.page_no, self.cursor = 0, 0
         self.preview = None             # предложение авторазметки, пока не принято
         self.tab, self.row = 0, 0
@@ -642,6 +645,7 @@ class App(get.UI):
                   ("никнейм: %s · пояс: %s" % (self.user, self.timezone), get.WHITE),
                   ("desktop: %s" % self.desktop + (" на " + self.wm if self.wm else ""), get.WHITE),
                   ("загрузчик: %s · помощник AUR: %s" % (self.loader, self.aur), get.WHITE),
+                  ("зеркала: " + self.mirror_name(), get.WHITE),
                   ("программы: " + (", ".join(chosen) or "только встроенные"), get.TEXT)]
         branch = inst.branch(HERE)
         if branch == "main":
@@ -750,6 +754,60 @@ class App(get.UI):
         self.aur = names[index]
         return "next"
 
+    # ─────────────────────────── зеркала ───────────────────────────
+    def mirror_name(self):
+        if self.mirror == "auto":
+            return "подберу быстрое рядом с %s" % self.timezone
+        return "как в mirrorlist" if self.mirror == "keep" else mirrors.name(self.mirror)
+
+    def mirror_screen(self):
+        self.title = "зеркала"
+        found = self.wait("mirrors-load", "получаю список зеркал", mirrors.load)
+        found = mirrors.nearest(found, self.timezone, mirrors.read_zones())
+        state = {"query": "", "row": 0}
+
+        def options():
+            query = state["query"]
+            items = [] if query else [("auto", "авто: ближние по поясу, самое быстрое первым"),
+                                      ("keep", "оставить /etc/pacman.d/mirrorlist как есть")]
+            url = mirrors.custom(query) if query.startswith("http") else None
+            if url:
+                items.append((url, "взять адрес " + query))
+            return items + [(address, "%-3s %s" % (country or "··", mirrors.name(address)))
+                            for country, address, _ in mirrors.search(found, query)]
+
+        def draw():
+            g, x, y, width, height = self.screen("mirrors", "печатайте: страна (ru, jp) или адрес · "
+                                                            "↑↓ выбор · Enter взять · Esc назад")
+            items = options()
+            state["row"] = min(state["row"], max(0, len(items) - 1))
+            g.put(x, y, ("поиск: " + state["query"] + "_")[-width:], get.WHITE)
+            room = height - 2
+            top = max(0, state["row"] - room + 1)
+            for line, (value, label) in enumerate(items[top:top + room], y + 2):
+                cur = items.index((value, label)) == state["row"]
+                text = ("(•) " if value == self.mirror else "( ) ") + label
+                g.put(x, line, text[:width].ljust(width), get.WHITE if cur else get.TEXT, get.FIELD if cur else None)
+            if not items:
+                g.put(x, y + 2, "ничего не нашлось. можно вписать адрес целиком: https://…", get.DIM)
+            return g
+
+        for key in self.events(draw):
+            items = options()
+            if key in ("up", "down") and items:
+                state["row"] = (state["row"] + (1 if key == "down" else -1)) % len(items)
+            elif key == "enter" and items:
+                self.mirror = items[state["row"]][0]
+                return "next"
+            elif key == "esc":
+                if not state["query"]:
+                    return "back"
+                state["query"], state["row"] = "", 0
+            elif key == "back":
+                state["query"], state["row"] = state["query"][:-1], 0
+            elif len(key) == 1 and key.isprintable() and len(state["query"]) < 60:
+                state["query"], state["row"] = state["query"] + key, 0
+
     # ─────────────────────────── проверка ──────────────────────────
     def report(self, loader):
         lines = [("! " + text, get.WHITE) for text in d.warnings(self.disks, self.before, loader)]
@@ -763,6 +821,7 @@ class App(get.UI):
         lines += [("пользователь: %s · компьютер: %s · пояс: %s" % (self.user, self.host, self.timezone), get.WHITE),
                   ("внешний вид: %s · вход: %s" % (look, desktops.find(self.desktop).login), get.WHITE),
                   ("загрузчик: %s · помощник AUR: %s" % (loader, self.aur), get.WHITE),
+                  ("зеркала: " + self.mirror_name(), get.WHITE),
                   ("откат обновлений: %s" % ("да, подтома btrfs" if self.rollback else "нет"), get.WHITE),
                   ("", get.TEXT),
                   ("стол, из репозиториев: " + " ".join(repo), get.TEXT)]
@@ -801,7 +860,7 @@ class App(get.UI):
             # пароли в план не попадают
             json.dump({"user": self.user, "host": self.host, "timezone": self.timezone,
                        "desktop": self.desktop, "wm": self.wm, "loader": loader, "aur": self.aur, "software": sorted(self.chosen),
-                       "disks": self.disks, "rollback": self.rollback, "city": self.city}, file, ensure_ascii=False, indent=2)
+                       "disks": self.disks, "rollback": self.rollback, "city": self.city, "mirror": self.mirror}, file, ensure_ascii=False, indent=2)
         state = {"top": 0, "max": 0}
 
         def draw():
@@ -827,7 +886,8 @@ class App(get.UI):
     def save_answers(self):
         cache.save(ANSWERS, {"user": self.user, "host": self.host, "timezone": self.timezone,
                              "passwords": self.passwords, "desktop": self.desktop, "wm": self.wm,
-                             "aur": self.aur, "software": self.chosen, "city": self.city})
+                             "aur": self.aur, "software": self.chosen, "city": self.city,
+                             "mirror": self.mirror})
 
     # ────────────────────────── установка ──────────────────────────
     def confirm(self):
@@ -844,12 +904,13 @@ class App(get.UI):
             return "back"
         plan = inst.Plan(self.user, self.host, self.timezone, dict(self.passwords), self.desktop, self.wm,
                          self.loader, self.aur, set(self.chosen), self.disks, self.before, self.bios, HERE,
-                         self.rollback, self.city)
+                         self.rollback, self.city, self.mirror)
         delay = float(os.environ.get("ARVEN_DELAY", "1.2"))
         job = inst.Install(plan, inst.Runner(self.real, LOG, delay=delay))
         state = inst.new_state(job)
         self.written = self.real
-        view = {"playing": False, "game": None, "tick": 0.0, "grown": None, "ask": False, "start": time.monotonic(), "end": None}
+        view = {"playing": False, "game": None, "tick": 0.0, "grown": None, "ask": False, "start": time.monotonic(), "end": None,
+                "log": False, "top": None, "last": 0, "room": 1}
         tips = pr.tips(self.desktop, self.wm)
 
         def interrupt(*_):
@@ -864,9 +925,22 @@ class App(get.UI):
                     if key in ("y", "н"):
                         job.r.cancel()
                     view["ask"] = False
+                elif view["log"]:
+                    if key in ("esc", "q", "й", "l", "д", "L", "Д"):
+                        view["log"] = False
+                    elif key in ("up", "down"):
+                        top = view["last"] if view["top"] is None else view["top"]
+                        top = max(0, top + (1 if key == "down" else -1))
+                        view["top"] = None if top >= view["last"] else top
+                    elif key in ("s", "ы", "S", "Ы"):
+                        job.r.skip()
+                elif key in ("l", "д", "L", "Д") and not view["playing"]:
+                    view["log"], view["top"] = True, None
                 elif state["finished"]:
                     if key == "enter":
                         break
+                elif key in ("s", "ы", "S", "Ы"):
+                    job.r.skip()
                 elif view["playing"]:
                     if key in ("esc", "q", "й", "g", "п"):
                         view["playing"] = False       # партия сохраняется
@@ -905,12 +979,35 @@ class App(get.UI):
             g.put(x + peak, roof - 2, "|", get.WHITE)
             g.put(x + peak + 1, roof - 2, "███", get.WHITE)
 
+    def draw_log(self, job, view):
+        hint = "↑↓ листать · l или Esc — назад"
+        if job.r.skippable:
+            hint += " · s пропустить " + job.r.skippable
+        g, x, y, width, height = self.screen("install-log", hint, self.size[0] - 4, self.size[1])
+        height += 3                                 # подсказки внизу экрана, место в окне свободно
+        lines = []
+        for text in job.r.history.copy():
+            text = "".join(c if c.isprintable() else " " for c in re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text))
+            lines += [text[at:at + width] for at in range(0, max(1, len(text)), width)]
+        view["last"] = max(0, len(lines) - height)
+        top = view["last"] if view["top"] is None else min(view["top"], view["last"])
+        for row, text in enumerate(lines[top:top + height], y - 1):
+            g.put(x, row, text, get.WHITE if text.startswith("$ ") else get.TEXT)
+        if view["ask"]:
+            g.put(x, y + height - 1, "прервать установку? y — да, другая клавиша — нет"[:width], get.WHITE)
+        return g
+
     def draw_install(self, job, state, view, tips):
+        if view["log"]:
+            return self.draw_log(job, view)
         now = time.monotonic()
         over, error = state["finished"], state["error"]
         if over:
             view["playing"], view["end"] = False, view["end"] or now
-        hint = "Enter выйти" if over else "g тетрис · ctrl+c прервать"
+        skip = job.r.skippable
+        hint = "Enter выйти · l лог" if over else "g тетрис · l лог · ctrl+c прервать"
+        if skip and not over:
+            hint = "s пропустить · " + hint
         if view["playing"]:
             hint = "←→ двигать · ↑ повернуть · пробел сброс · p пауза · Esc к установке"
         g, x, y, width, height = self.screen("install-game" if view["playing"] else "install", hint)
@@ -942,6 +1039,17 @@ class App(get.UI):
                 g.put(x, y + 11, warning[:width], get.WHITE)
             elif view["game"].h + 1 < height:
                 g.put(x, y + height - 1, warning[:width], get.WHITE)
+        if skip and not over:
+            if job.r.skipping is None:
+                note = "сейчас устанавливается %s. нажмите S, чтобы пропустить" % skip
+            elif now - job.r.skipping < 10:
+                note = "пропускаю %s…" % skip
+            else:
+                note = "%s не останавливается. S ещё раз — принудительно" % skip
+            if not view["playing"]:
+                g.put(x, y + 11, note[:width], get.WHITE)
+            elif view["game"].h + 1 < height:
+                g.put(x, y + height - 1, note[:width], get.WHITE)
         if error:
             text = textwrap.wrap(error, width)[:8] + ["журнал: " + LOG]
             for row, line in enumerate(text, y + 12):
@@ -950,6 +1058,9 @@ class App(get.UI):
             if over and job.failed:
                 label = "не всё поставилось"
                 tip = "%s. команды для повтора в ~/arven-retry.sh" % ", ".join(name for name, _ in job.failed)
+            elif over and job.skipped:
+                label = "пропущено"
+                tip = "%s. поставить потом: ~/arven-retry.sh" % ", ".join(name for name, _ in job.skipped)
             else:
                 label = "совет"
                 tip = tips[int((now - view["start"]) // TIP_SECONDS) % len(tips)]
@@ -1023,6 +1134,7 @@ class App(get.UI):
             setattr(self, key, saved[key])
         self.chosen, self.touched = saved["software"], True
         self.city = saved.get("city", "")
+        self.mirror = saved.get("mirror", "auto")
         return True
 
     def run(self):
@@ -1059,7 +1171,8 @@ class App(get.UI):
 
     def advanced(self, restored=False):
         screens = (self.users_screen, self.timezone_screen, self.disks_screen, self.desktop_screen,
-                   self.software_screen, self.aur_screen, self.review_screen,
+                   self.software_screen, self.aur_screen, self.mirror_screen,
+                   self.review_screen,
                    self.install_screen)
         disks, review = screens.index(self.disks_screen), screens.index(self.review_screen)
         step = disks if restored else 0

@@ -13,6 +13,7 @@ import subprocess
 import time
 
 from . import desktops
+from . import mirrors
 from .cache import Hashed
 from . import disks as d
 from . import software as sw
@@ -25,20 +26,12 @@ BOOT_FILES = ("vmlinuz-linux", "initramfs-linux.img", "initramfs-linux-fallback.
 LINUX_FS = ("ext4", "ext3", "btrfs", "xfs", "f2fs", "crypto_LUKS", "LVM2_member")
 ESP_PEEK = "/run/arven-esp"
 MIRRORLIST = "/etc/pacman.d/mirrorlist"
-# запасные зеркала: замеряются вместе с первыми из списка флешки
-SPARE_MIRRORS = ("https://geo.mirror.pkgbuild.com/$repo/os/$arch",
-                 "https://fastly.mirror.pkgbuild.com/$repo/os/$arch",
-                 "https://mirror.yandex.ru/archlinux/$repo/os/$arch",
-                 "https://mirror.truenetwork.ru/archlinux/$repo/os/$arch",
-                 "https://mirror.nw-sys.ru/archlinux/$repo/os/$arch")
-PROBE_SECONDS = 5               # сколько качаем с каждого зеркала при замере
-FAST_ENOUGH = 8_000_000         # байт в секунду: с такой скоростью дальше не ищем
 NEEDED = ("lsblk", "sgdisk", "sfdisk", "wipefs", "partprobe", "udevadm", "mkfs.ext4", "mkfs.fat", "mkfs.btrfs",
           "mkswap", "pacstrap", "genfstab", "arch-chroot", "curl")
 
 Plan = collections.namedtuple(
-    "Plan", "user host timezone passwords desktop wm loader aur chosen disks before bios source rollback city",
-    defaults=(False, ""))
+    "Plan", "user host timezone passwords desktop wm loader aur chosen disks before bios source rollback city mirror",
+    defaults=(False, "", "auto"))
 Step = collections.namedtuple("Step", "title func seconds fatal quick")
 
 # палитра текстовой консоли: зелёный (цвета 2 и 10) заменён на серый, чтобы «OK» от systemd не бросался в глаза
@@ -49,6 +42,29 @@ CONSOLE_COLORS = ("vt.default_red=0,170,136,170,0,170,0,170,85,255,170,255,85,25
 
 class InstallError(Exception):
     pass
+
+
+class Skipped(InstallError):
+    """программу пропустили клавишей s."""
+
+
+# эти процессы не убиваем даже принудительно: pacman испортит базу, arch-chroot не отмонтирует за собой
+CAREFUL = ("pacman", "arch-chroot", "unshare", "mount", "umount")
+
+
+def kill_group(group, spare=CAREFUL, proc="/proc"):
+    """SIGKILL всем в группе, кроме осторожных."""
+    for pid in os.listdir(proc):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, pid, "stat"), encoding="utf-8", errors="replace") as file:
+                text = file.read()
+            comm = text[text.index("(") + 1:text.rindex(")")]
+            if int(text[text.rindex(")") + 2:].split()[2]) == group and comm not in spare:
+                os.kill(int(pid), signal.SIGKILL)
+        except (OSError, ValueError, IndexError):
+            continue
 
 
 def reason(lines):
@@ -63,16 +79,39 @@ class Runner:
         self.real, self.delay, self.log_path = real, delay, log_path
         self.line, self.proc, self.cancelled = "", None, False
         self.recent = collections.deque(maxlen=200)     # вывод последней команды
+        self.history = collections.deque(maxlen=2000)   # для подробного лога на экране
+        self.skippable, self.skipping = "", None        # что можно пропустить и когда об этом попросили
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
 
     def log(self, text):
         self.line = text
+        self.history.append(text)
         with open(self.log_path, "a", encoding="utf-8") as file:
             file.write(text + "\n")
 
     def check_cancel(self):
         if self.cancelled:
             raise InstallError("прервано пользователем")
+
+    def skip(self):
+        """просит пропустить текущую программу. второй раз — принудительно."""
+        if not self.skippable:
+            return
+        again, self.skipping = self.skipping is not None, self.skipping or time.monotonic()
+        proc = self.proc
+        if not proc or proc.poll() is not None:
+            return
+        try:
+            if again:
+                kill_group(proc.pid)
+            else:
+                os.killpg(proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+    def check_skip(self):
+        if self.skipping is not None:
+            raise Skipped(self.skippable)
 
     def cancel(self):
         self.cancelled = True
@@ -85,11 +124,14 @@ class Runner:
     def run(self, argv, input=None, check=True, retries=1, capture=False, cleanup=False):
         if not cleanup:                      # уборка выполняется и после отмены
             self.check_cancel()
+            self.check_skip()
         self.log("$ " + shlex.join(argv))
         if not self.real:
             end = time.monotonic() + self.delay
-            while time.monotonic() < end and not self.cancelled:
+            while time.monotonic() < end and not self.cancelled and self.skipping is None:
                 time.sleep(0.05)
+            if not cleanup:
+                self.check_skip()
             return ""
         for attempt in range(1, retries + 1):
             code, out = self._once(argv, input, capture)
@@ -97,6 +139,7 @@ class Runner:
                 return out
             if not cleanup:
                 self.check_cancel()
+                self.check_skip()                    # убитую по просьбе команду не повторяем
             if attempt < retries:
                 self.log("не вышло (код %d), пробую ещё раз" % code)
                 time.sleep(3)
@@ -211,6 +254,7 @@ class Install:
     def __init__(self, plan, runner, rescan=d.scan):
         self.p, self.r, self.rescan = plan, runner, rescan
         self.failed = []                     # [(название, команда для повтора)]
+        self.skipped = []                    # то же для пропущенных по просьбе
         self.touched = False                 # начали ли менять диски
         self.stale = []                      # старые файлы ядра на EFI-разделе
         self.soft = [s for s in sw.SOFTWARE if s.name in plan.chosen and not s.builtin]
@@ -235,19 +279,11 @@ class Install:
     def mounted(self, mount):
         return next((p for disk in self.p.disks for p in disk["parts"] if p["mount"] == mount), None)
 
-    def speed(self, server):
-        """байт в секунду при скачивании extra.db; 0, если зеркало не отвечает."""
-        url = server.replace("$repo", "extra").replace("$arch", os.uname().machine) + "/extra.db"
-        # «; true»: по таймауту curl выходит с ошибкой, а замеренная скорость всё равно нужна
-        probe = 'curl -sfL -o /dev/null -m %d -w "%%{http_code} %%{speed_download}" "$1"; true' % PROBE_SECONDS
-        code, _, speed = self.r.run(["sh", "-c", probe, "sh", url], capture=True, check=False).partition(" ")
-        try:
-            return float(speed) if code == "200" else 0
-        except ValueError:
-            return 0
-
     def mirror(self):
-        """ставит первыми самые быстрые зеркала: ответить мало, живое медленное качает часами."""
+        """ставит первыми выбранное или самые быстрые из ближних: живое, но медленное качает часами."""
+        if self.p.mirror == "keep":
+            self.r.log("зеркала: оставляю mirrorlist как есть")
+            return
         if not self.r.real:
             self.r.run(["curl", "-fsSI", "--max-time", "10", "https://geo.mirror.pkgbuild.com"])
             return
@@ -258,20 +294,16 @@ class Install:
             text = ""
         listed = [line.split("=", 1)[1].strip() for line in text.splitlines()
                   if line.strip().startswith("Server") and "=" in line]
-        found = []
-        for server in dict.fromkeys(listed[:4] + list(SPARE_MIRRORS)):
-            speed = self.speed(server)
-            if speed:
-                self.r.log("зеркало %s: %.1f МБ/с" % (server.split("/")[2], speed / 1e6))
-                found.append((speed, server))
-                if speed >= FAST_ENOUGH:
-                    break
-        if not found:
-            raise InstallError("ни одно зеркало Arch не отвечает. проверьте интернет или включите другую сеть, "
-                               "например раздачу с телефона")
-        best = [server for _, server in sorted(found, key=lambda item: -item[0])[:3]]
+        if self.p.mirror == "auto":
+            servers = mirrors.candidates(mirrors.load(), self.p.timezone, mirrors.read_zones(), listed[:3])
+            best = mirrors.rank(servers, self.r.log, self.r.check_cancel)
+            if not best:
+                raise InstallError("ни одно зеркало Arch не отвечает. проверьте интернет или включите другую "
+                                   "сеть, например раздачу с телефона")
+        else:
+            best = [self.p.mirror]
         if listed[:len(best)] != best:
-            self.r.write(MIRRORLIST, "".join("Server = %s\n" % server for server in best) + text)
+            self.r.write(MIRRORLIST, mirrors.prepend(text, best))
 
     # ── шаги ──
     def preflight(self):
@@ -476,11 +508,12 @@ class Install:
                                 % (package, package)))
             raise
 
-    def install_one(self, name, source, packages):
+    def install_one(self, name, source, packages, skippable=True):
         joined = " ".join(packages)
         retry = {"pacman": "sudo pacman -S --needed " + joined, "aur": "%s -S --needed %s" % (self.p.aur, joined),
                  "flatpak": "flatpak install flathub " + joined,
                  "github": "curl -fLo happ.pkg.tar.zst %s && sudo pacman -U happ.pkg.tar.zst" % joined}[source]
+        self.r.skippable, self.r.skipping = name if skippable else "", None
         try:
             if source == "pacman":
                 self.chroot("pacman", "-S", "--noconfirm", "--needed", *packages, retries=2)
@@ -493,9 +526,21 @@ class Install:
                 self.r.run(["curl", "-fL", packages[0], "-o", MNT + file], retries=3)
                 self.chroot("pacman", "-U", "--noconfirm", file)
                 self.chroot("rm", "-f", file)
+        except Skipped:
+            self.skipped.append((name, retry))
+            self.r.log("пропустил " + name)
+            self.unlock()
         except InstallError:
             self.r.check_cancel()
             self.failed.append((name, retry))
+        finally:
+            self.r.skippable, self.r.skipping = "", None
+
+    def unlock(self):
+        """после прерванного pacman мог остаться замок: без этого не поставится следующая программа."""
+        self.r.skippable, self.r.skipping = "", None
+        self.r.run(["sh", "-c", 'pgrep -x pacman >/dev/null || rm -f "$1"', "sh", MNT + "/var/lib/pacman/db.lck"],
+                   check=False)
 
     def software(self):
         if any(s.name == "Steam" for s in self.soft):
@@ -505,7 +550,7 @@ class Install:
             self.chroot("flatpak", "remote-add", "--if-not-exists", "flathub",
                         "https://dl.flathub.org/repo/flathub.flatpakrepo", check=False)
         for package in self.aur_desktop:
-            self.install_one(package, "aur", [package])
+            self.install_one(package, "aur", [package], skippable=False)
         for soft in self.soft:
             self.install_one(soft.name, soft.source, list(soft.packages))
 
@@ -541,9 +586,10 @@ class Install:
         # в конце, чтобы сама установка не плодила снимки
         if self.p.rollback:
             self.rollback_tools()
-        if self.failed:
-            lines = "".join("# %s\n%s\n\n" % item for item in self.failed)
-            self.write(self.home + "/arven-retry.sh", "#!/bin/sh\n# это не поставилось при установке\n\n" + lines,
+        if self.failed or self.skipped:
+            lines = "".join("# %s: не поставилось\n%s\n\n" % item for item in self.failed)
+            lines += "".join("# %s: пропущено\n%s\n\n" % item for item in self.skipped)
+            self.write(self.home + "/arven-retry.sh", "#!/bin/sh\n# этого нет после установки\n\n" + lines,
                        mode=0o755)
             self.own(self.home + "/arven-retry.sh")
 

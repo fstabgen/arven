@@ -3,7 +3,6 @@ import random
 import sys
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -294,42 +293,6 @@ class Leftovers(unittest.TestCase):
         self.assertNotIn("subvolume", log)
         self.assertNotIn("arven-snapshot", log)
 
-
-
-class Mirrors(unittest.TestCase):
-    def pick(self, speeds, listed):
-        """speeds: что отвечает curl по имени зеркала. возвращает новый mirrorlist."""
-        written = {}
-
-        class Fake:
-            real = True
-
-            def run(self, argv, **kw):
-                host = argv[-1].split("/")[2]
-                return speeds.get(host, "000 0")
-
-            def log(self, text):
-                pass
-
-            def write(self, path, text, **kw):
-                written[path] = text
-
-        step = inst.Install.__new__(inst.Install)
-        step.r = Fake()
-        text = "".join("Server = %s\n" % server for server in listed)
-        with mock.patch("builtins.open", mock.mock_open(read_data=text)):
-            step.mirror()
-        return written.get(inst.MIRRORLIST, text)
-
-    def test_fastest_goes_first(self):
-        slow, yandex = "https://slow.example/$repo/os/$arch", inst.SPARE_MIRRORS[2]
-        result = self.pick({"slow.example": "200 40000", "mirror.yandex.ru": "200 3000000",
-                            "fastly.mirror.pkgbuild.com": "404 900000000"}, [slow])
-        self.assertEqual(result.splitlines()[:2], ["Server = " + yandex, "Server = " + slow])
-
-    def test_no_mirror_answers(self):
-        with self.assertRaises(inst.InstallError):
-            self.pick({}, ["https://dead.example/$repo/os/$arch"])
 
 if __name__ == "__main__":
     unittest.main()
