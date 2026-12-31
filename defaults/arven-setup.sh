@@ -9,7 +9,7 @@ mkdir -p "$root/usr/local/bin" "$root/etc/pacman.d/hooks" "$fetch"
 # 1. имя и версия системы
 cat > "$root/usr/local/bin/arven-branding" <<'END'
 #!/bin/sh
-version=01
+version=02
 f="${1:-}/usr/lib/os-release"
 sed -i -E '/^(NAME|PRETTY_NAME|VERSION|VERSION_ID|ANSI_COLOR)=/d' "$f"
 cat >> "$f" <<EOF
