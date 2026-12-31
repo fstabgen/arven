@@ -1,5 +1,13 @@
 name: ISO
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "тег релиза, например 02 (пусто — только артефакт)"
+        required: false
+        default: ""
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,3 +24,14 @@ jobs:
           path: out/*.iso
           compression-level: 0
           retention-days: 3
+      # черновик релиза: публикуется кнопкой на странице релизов
+      - if: inputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release }}
+        run: |
+          pacman -S --noconfirm github-cli
+          (cd out && for f in *.iso; do sha256sum "$f" > "$f.sha256"; done)
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Arven $TAG" --notes ""
+          gh release upload "$TAG" out/*.iso out/*.sha256 --clobber
