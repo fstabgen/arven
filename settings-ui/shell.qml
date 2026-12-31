@@ -93,6 +93,7 @@ ShellRoot {
             { group: "Горячие клавиши", path: "keys.browser", label: "Браузер", type: "key" },
             { group: "Горячие клавиши", path: "keys.lock", label: "Блокировка", type: "key" },
             { group: "Горячие клавиши", path: "keys.settings", label: "Настройки", type: "key" },
+            { group: "Горячие клавиши", path: "keys.update", label: "Обновления и магазин", type: "key" },
             { group: "Горячие клавиши", path: "keys.screenshot", label: "Скриншот области", type: "key" },
             { group: "Горячие клавиши", path: "keys.screenshot_full", label: "Скриншот экрана", type: "key" },
             { group: "Горячие клавиши", path: "keys.server", label: "Серверный режим", type: "key" },

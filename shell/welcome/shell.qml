@@ -32,7 +32,8 @@ ShellRoot {
                 { title: "Горячие клавиши", body: [
                     ["Super + D", "пуск"], ["Super + Q", "терминал"], ["Super + F", "браузер"],
                     ["Super + C", "закрыть окно"], ["Super + P", "на весь экран"],
-                    ["Super + V", "буфер обмена"], ["Super + I", "настройки"], ["Super + L", "блокировка"] ] },
+                    ["Super + V", "буфер обмена"], ["Super + I", "настройки"], ["Super + L", "блокировка"],
+                    ["Super + U", "обновления и магазин"] ] },
                 { title: "Снимки и обновления", body: [
                     "Arven Update обновляет рабочий стол одной кнопкой. Остальную систему он не трогает.",
                     "Снимок запоминает, какой была система. Если что-то сломалось, выбери снимок и удерживай «откатить».",
@@ -182,7 +183,7 @@ ShellRoot {
                             required property var modelData
                             visible: card.clock >= modelData.delay
                             width: 432
-                            height: modelData.bind ? 33 : paragraph.implicitHeight + 14
+                            height: modelData.bind ? 31 : paragraph.implicitHeight + 14
 
                             Rectangle {
                                 visible: row.modelData.bind
@@ -471,12 +472,9 @@ ShellRoot {
             function boot() {
                 const ok = "[\u00a0\u00a0<font color=\"#ffffff\"><b>OK</b></font>\u00a0\u00a0]\u00a0"
                 const nb = s => s.split(" ").join("\u00a0")
-                const units = ["Journal Service", "udev Kernel Device Manager", "Load Kernel Modules", "Apply Kernel Variables",
-                    "Create Static Device Nodes", "Flush Journal to Persistent Storage", "Network Time Synchronization",
-                    "User Login Management", "Network Manager", "D-Bus System Message Bus", "Bluetooth service",
-                    "Power Profiles daemon", "Permit User Sessions", "Greeter daemon"]
-                const targets = ["Local File Systems", "System Initialization", "Sockets", "Timers", "Basic System",
-                    "Network", "Multi-User System", "Graphical Interface"]
+                const units = ["Journal Service", "udev Kernel Device Manager", "D-Bus System Message Bus",
+                    "Network Manager", "Permit User Sessions", "Greeter daemon"]
+                const targets = ["Local File Systems", "Basic System", "Network", "Graphical Interface"]
                 const out = []
                 units.forEach((u, i) => {
                     out.push(nb("         Starting " + u + "..."), ok + nb("Started " + u + "."))
@@ -489,31 +487,31 @@ ShellRoot {
 
             Timer {
                 id: typist
-                interval: 70
+                interval: 60
                 repeat: true
                 onTriggered: {
                     journal.append({ line: scene.lines[scene.printed] })
                     if (++scene.printed >= scene.lines.length) stop()
-                    else interval = 3000 / scene.lines.length * (0.3 + Math.random() * 1.4)   // неровный темп
+                    else interval = 1200 / scene.lines.length * (0.3 + Math.random() * 1.4)   // неровный темп
                 }
             }
 
             // ── что за чем идёт ──
             SequentialAnimation {
                 id: intro
-                PauseAnimation { duration: 300 }
+                PauseAnimation { duration: 200 }
                 ParallelAnimation {
-                    NumberAnimation { target: device; property: "opacity"; to: 1; duration: 700 }
-                    NumberAnimation { target: device; property: "y"; to: 500; duration: 800; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: device; property: "opacity"; to: 1; duration: 500 }
+                    NumberAnimation { target: device; property: "y"; to: 500; duration: 600; easing.type: Easing.InOutCubic }
                 }
-                NumberAnimation { target: device; property: "lid"; to: 1; duration: 1050; easing.type: Easing.InOutCubic }
+                NumberAnimation { target: device; property: "lid"; to: 1; duration: 800; easing.type: Easing.InOutCubic }
                 ScriptAction { script: scene.boot() }
-                PauseAnimation { duration: 3300 }
-                NumberAnimation { target: lcd; property: "wipe"; to: 1; duration: 550; easing.type: Easing.InCubic }
-                NumberAnimation { target: logo; property: "tall"; to: 1; duration: 800; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: logo; property: "low"; to: 1; duration: 800; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: logo; property: "word"; to: 1; duration: 600 }
-                PauseAnimation { duration: 600 }
+                PauseAnimation { duration: 1500 }
+                NumberAnimation { target: lcd; property: "wipe"; to: 1; duration: 350; easing.type: Easing.InCubic }
+                NumberAnimation { target: logo; property: "tall"; to: 1; duration: 500; easing.type: Easing.InOutCubic }
+                NumberAnimation { target: logo; property: "low"; to: 1; duration: 500; easing.type: Easing.InOutCubic }
+                NumberAnimation { target: logo; property: "word"; to: 1; duration: 400 }
+                PauseAnimation { duration: 500 }
                 NumberAnimation { target: device; property: "lid"; to: 0; duration: 1050; easing.type: Easing.InOutCubic }
                 ParallelAnimation {      // в сторону, освобождая место тексту
                     NumberAnimation { target: device; property: "x"; to: 340; duration: 1000; easing.type: Easing.InOutCubic }

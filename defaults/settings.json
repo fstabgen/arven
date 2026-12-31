@@ -69,6 +69,7 @@
     "fullscreen": "<super> KEY_P",
     "minimize": "<super> KEY_M",
     "settings": "<super> KEY_I",
+    "update": "<super> KEY_U",
     "screenshot": "KEY_SYSRQ | <super> <shift> KEY_S",
     "server": "<super> KEY_DELETE",
     "clipboard": "<super> KEY_V",
