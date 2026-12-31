@@ -592,13 +592,21 @@ Scope {
                             height: 34
                             radius: 10
                             color: window.trayOpen || arrowArea.containsMouse ? Style.hover : "transparent"
-                            Text {
+                            Shape {
                                 anchors.centerIn: parent
-                                text: "▴"
-                                color: Style.text
-                                font.pixelSize: 16
-                                rotation: window.trayOpen ? 180 : 0
+                                width: 16
+                                height: 10
+                                rotation: window.trayOpen ? 0 : 180
                                 Behavior on rotation { NumberAnimation { duration: hub.speed } }
+                                preferredRendererType: Shape.CurveRenderer
+                                ShapePath {
+                                    strokeColor: Style.text
+                                    strokeWidth: 2.5
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg { path: "M2 2l6 6 6-6" }
+                                }
                             }
                             MouseArea {
                                 id: arrowArea

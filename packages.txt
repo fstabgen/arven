@@ -41,6 +41,8 @@ gtk4
 gnome-themes-extra
 dconf
 xdg-utils
+thunar
+gvfs
 papirus-icon-theme
 libnotify
 capitaine-cursors

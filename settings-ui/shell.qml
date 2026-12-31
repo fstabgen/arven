@@ -122,6 +122,8 @@ ShellRoot {
             { group: "Мышь и тачпад", path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" },
             { group: "Горячие клавиши", path: "keys.terminal", label: "Терминал", type: "key" },
             { group: "Горячие клавиши", path: "keys.launcher", label: "Лаунчер", type: "key" },
+            { group: "Горячие клавиши", path: "keys.files", label: "Файлы", type: "key" },
+            { group: "Горячие клавиши", path: "keys.reload", label: "Перезагрузка рабочего стола", type: "key" },
             { group: "Горячие клавиши", path: "keys.browser", label: "Браузер", type: "key" },
             { group: "Горячие клавиши", path: "keys.lock", label: "Блокировка", type: "key" },
             { group: "Горячие клавиши", path: "keys.settings", label: "Настройки", type: "key" },
@@ -142,6 +144,7 @@ ShellRoot {
         { category: "Система", title: "Программы", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
             { group: "По умолчанию", path: "apps.terminal", label: "Терминал" },
             { group: "По умолчанию", path: "apps.browser", label: "Браузер" },
+            { group: "По умолчанию", path: "apps.files", label: "Файловый менеджер (пусто = системный)" },
             { group: "По умолчанию", path: "apps.lock", label: "Блокировка" },
             { group: "Запуск и буфер", path: "autostart", label: "Автозапуск, по строке на команду", type: "lines" },
             { group: "Запуск и буфер", path: "clipboard.enabled", label: "История буфера обмена", type: "bool" },

@@ -58,7 +58,8 @@
     "launcher": "",
     "browser": "firefox",
     "lock": "arven-lock",
-    "settings": ""
+    "settings": "",
+    "files": ""
   },
   "keys": {
     "terminal": "<super> KEY_Q",
@@ -70,6 +71,8 @@
     "minimize": "<super> KEY_M",
     "settings": "<super> KEY_I",
     "update": "<super> KEY_U",
+    "files": "<super> KEY_E",
+    "reload": "<super> KEY_R",
     "screenshot": "KEY_SYSRQ | <super> <shift> KEY_S",
     "server": "<super> KEY_DELETE",
     "clipboard": "<super> KEY_V",

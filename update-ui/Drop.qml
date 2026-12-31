@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Controls
 import "ui"
 
@@ -24,11 +25,19 @@ Rectangle {
         color: Style.text
         font.pixelSize: 14
     }
-    Text {
+    Shape {
         anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-        text: "▾"
-        color: Style.accent
-        font.pixelSize: 13
+        width: 16
+        height: 10
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: Style.accent
+            strokeWidth: 2.5
+            fillColor: "transparent"
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: "M2 2l6 6 6-6" }
+        }
         rotation: drop.open ? 180 : 0
         Behavior on rotation { NumberAnimation { duration: 160 } }
     }

@@ -1,0 +1,20 @@
+#!/bin/sh
+# «Перезагрузка рабочего стола» (Super+R): перезапускает панель, «Пуск», уведомления и значки.
+# Замок, настройки и обновления — отдельные процессы, их не трогаем.
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+logs="${XDG_STATE_HOME:-$HOME/.local/state}/arven"
+mkdir -p "$logs"
+
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/arven-reload.lock"
+flock -n 9 || exit 0      # уже перезагружается
+
+# только сама оболочка: путь кончается на /shell
+shell_running() { pgrep -f '^quickshell -p [^ ]*/shell$' >/dev/null; }
+pkill -f '^quickshell -p [^ ]*/shell$'
+tries=0
+while shell_running && [ "$tries" -lt 30 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+done
+# замок-файл не должен достаться новой оболочке, иначе следующий раз не сработает
+ARVEN_DIR="$root" setsid -f quickshell -p "$root/shell" >"$logs/shell.log" 2>&1 9>&-
