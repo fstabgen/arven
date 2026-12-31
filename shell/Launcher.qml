@@ -233,9 +233,17 @@ Scope {
                     id: header
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
                     height: 48
+                    QuickRow {
+                        id: quick
+                        width: left.width
+                        height: parent.height
+                        shell: hub.shell
+                        service: hub
+                    }
                     ArField {
                         id: input
-                        width: parent.width
+                        anchors.right: parent.right
+                        width: apps.width
                         height: parent.height
                         leftPadding: hub.commandMode ? 38 : 20
                         background: Rectangle {
@@ -244,7 +252,7 @@ Scope {
                             border.width: input.activeFocus ? 2 : 0
                             border.color: Style.accent
                         }
-                        placeholderText: hub.commandMode ? "команда…" : "Найти программу…"
+                        placeholderText: quick.hint || (hub.commandMode ? "команда…" : "Найти программу…")
                         font.pixelSize: 15
                         font.family: hub.commandMode ? "JetBrains Mono" : Qt.application.font.family
                         Component.onCompleted: forceActiveFocus()
