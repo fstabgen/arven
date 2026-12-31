@@ -25,9 +25,14 @@ BOOT_FILES = ("vmlinuz-linux", "initramfs-linux.img", "initramfs-linux-fallback.
 LINUX_FS = ("ext4", "ext3", "btrfs", "xfs", "f2fs", "crypto_LUKS", "LVM2_member")
 ESP_PEEK = "/run/arven-esp"
 MIRRORLIST = "/etc/pacman.d/mirrorlist"
-# запасные зеркала, если из списка флешки не отвечает ни одно
+# запасные зеркала: замеряются вместе с первыми из списка флешки
 SPARE_MIRRORS = ("https://geo.mirror.pkgbuild.com/$repo/os/$arch",
-                 "https://mirror.yandex.ru/archlinux/$repo/os/$arch")
+                 "https://fastly.mirror.pkgbuild.com/$repo/os/$arch",
+                 "https://mirror.yandex.ru/archlinux/$repo/os/$arch",
+                 "https://mirror.truenetwork.ru/archlinux/$repo/os/$arch",
+                 "https://mirror.nw-sys.ru/archlinux/$repo/os/$arch")
+PROBE_SECONDS = 5               # сколько качаем с каждого зеркала при замере
+FAST_ENOUGH = 8_000_000         # байт в секунду: с такой скоростью дальше не ищем
 NEEDED = ("lsblk", "sgdisk", "sfdisk", "wipefs", "partprobe", "udevadm", "mkfs.ext4", "mkfs.fat", "mkfs.btrfs",
           "mkswap", "pacstrap", "genfstab", "arch-chroot", "curl")
 
@@ -230,8 +235,19 @@ class Install:
     def mounted(self, mount):
         return next((p for disk in self.p.disks for p in disk["parts"] if p["mount"] == mount), None)
 
+    def speed(self, server):
+        """байт в секунду при скачивании extra.db; 0, если зеркало не отвечает."""
+        url = server.replace("$repo", "extra").replace("$arch", os.uname().machine) + "/extra.db"
+        # «; true»: по таймауту curl выходит с ошибкой, а замеренная скорость всё равно нужна
+        probe = 'curl -sfL -o /dev/null -m %d -w "%%{http_code} %%{speed_download}" "$1"; true' % PROBE_SECONDS
+        code, _, speed = self.r.run(["sh", "-c", probe, "sh", url], capture=True, check=False).partition(" ")
+        try:
+            return float(speed) if code == "200" else 0
+        except ValueError:
+            return 0
+
     def mirror(self):
-        """ищет отвечающее зеркало и ставит его первым: иначе pacman ждёт таймаута на каждом файле."""
+        """ставит первыми самые быстрые зеркала: ответить мало, живое медленное качает часами."""
         if not self.r.real:
             self.r.run(["curl", "-fsSI", "--max-time", "10", "https://geo.mirror.pkgbuild.com"])
             return
@@ -242,14 +258,20 @@ class Install:
             text = ""
         listed = [line.split("=", 1)[1].strip() for line in text.splitlines()
                   if line.strip().startswith("Server") and "=" in line]
+        found = []
         for server in dict.fromkeys(listed[:4] + list(SPARE_MIRRORS)):
-            url = server.replace("$repo", "core").replace("$arch", os.uname().machine) + "/core.db"
-            if self.r.run(["curl", "-fsSIL", "--max-time", "10", url], capture=True, check=False):
-                if listed[:1] != [server]:
-                    self.r.write(MIRRORLIST, "Server = %s\n%s" % (server, text))
-                return
-        raise InstallError("ни одно зеркало Arch не отвечает. проверьте интернет или включите другую сеть, "
-                           "например раздачу с телефона")
+            speed = self.speed(server)
+            if speed:
+                self.r.log("зеркало %s: %.1f МБ/с" % (server.split("/")[2], speed / 1e6))
+                found.append((speed, server))
+                if speed >= FAST_ENOUGH:
+                    break
+        if not found:
+            raise InstallError("ни одно зеркало Arch не отвечает. проверьте интернет или включите другую сеть, "
+                               "например раздачу с телефона")
+        best = [server for _, server in sorted(found, key=lambda item: -item[0])[:3]]
+        if listed[:len(best)] != best:
+            self.r.write(MIRRORLIST, "".join("Server = %s\n" % server for server in best) + text)
 
     # ── шаги ──
     def preflight(self):
