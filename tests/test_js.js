@@ -61,3 +61,21 @@ found[1].x = -2560
 assert.deepStrictEqual(M.store(found, [{ name: "DP-9", mode: "off" }]).map(s => [s.name, s.mode, s.x]),
     [["DP-9", "off", undefined], ["eDP-1", "1920x1080@60010", 2560], ["HDMI-A-1", "2560x1440@144000", 0]])
 console.log("all ok")
+
+// значки рабочего стола
+const K = load("Desk.js", "fit, defaults, drop, add, takeOut, removeFromFolder, dissolve, tidy, find")
+const start = K.defaults(5)
+assert.deepStrictEqual(start.map(i => [i.id, i.col, i.row]), [["firefox", 0, 0], ["arven-settings", 0, 1], ["arven-update", 0, 2]])
+const foldered = K.drop(start, 1, 0, 0, 8, 5)
+assert.deepStrictEqual(foldered[0], { folder: "Папка", apps: ["firefox", "arven-settings"], col: 0, row: 0 })
+assert.strictEqual(foldered.length, 2)
+assert.deepStrictEqual(K.drop(foldered, 1, 0, 0, 8, 5)[0].apps.length, 3)
+assert.strictEqual(K.removeFromFolder(foldered, 0, "firefox")[0].id, "arven-settings")
+assert.deepStrictEqual(K.takeOut(foldered, 0, "firefox", 4, 4, 8, 5).pop(), { id: "firefox", col: 4, row: 4 })
+assert.strictEqual(K.dissolve(foldered, 0, 8, 5).length, 3)
+// папку на значок не кладём: она встаёт рядом
+assert.strictEqual(K.drop(foldered, 0, 0, 2, 8, 5).length, 2)
+assert.strictEqual(K.add(start, "firefox", undefined, undefined, 8, 5).length, 3)
+assert.deepStrictEqual(K.add(start, "kitty", undefined, undefined, 8, 5).pop(), { id: "kitty", col: 0, row: 3 })
+assert.strictEqual(K.add(start, "kitty", 0, 0, 8, 5)[0].apps[1], "kitty")
+assert.deepStrictEqual(K.fit([{ id: "a", col: 20, row: 9 }, { id: "b", col: 20, row: 9 }], 3, 3).map(i => [i.col, i.row]), [[2, 2], [1, 2]])

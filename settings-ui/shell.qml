@@ -20,6 +20,38 @@ ShellRoot {
     property var values: ({})
     property bool loaded: false
     property int page: 0
+
+    // ---- поиск ----
+    property string query: ""
+    property string find: ""         // настройка, к которой надо прокрутить
+    // у этих разделов нет списка настроек, поэтому ищутся по словам
+    readonly property var keywords: ({
+        "System.qml": "о компьютере версия обновление процессор память диск ядро",
+        "Cursor.qml": "мышь указатель тема размер bibata",
+        "Displays.qml": "монитор разрешение масштаб частота герцы ночной свет",
+        "Sound.qml": "громкость микрофон динамики наушники",
+        "Wifi.qml": "вайфай сеть интернет пароль",
+        "Bluetooth.qml": "блютуз наушники мышь устройства"
+    })
+    function plain(text) { return String(text || "").toLowerCase().replace(/ё/g, "е") }
+    readonly property var results: {
+        const needle = plain(query).trim(), found = []
+        if (!needle) return found
+        pages.forEach((item, index) => {
+            if (plain(item.title + " " + (keywords[item.page] || "")).includes(needle))
+                found.push({ page: index, path: "", title: item.title, where: item.category })
+            for (const field of item.fields)
+                if (plain(field.label + " " + (field.group || "")).includes(needle))
+                    found.push({ page: index, path: field.path, title: field.label, where: item.title })
+        })
+        return found.slice(0, 20)
+    }
+    function open(result) {
+        if (!result || locked) return
+        find = result.path
+        page = result.page
+        query = ""
+    }
     property string status: ""
     property bool locked: false     // страница ждёт подтверждения
 
@@ -195,10 +227,54 @@ ShellRoot {
                         id: menu
                         width: parent.width
                         spacing: 4
+                        ArField {
+                            id: search
+                            width: parent.width
+                            implicitHeight: 44
+                            leftPadding: 16
+                            placeholderText: "Поиск настроек"
+                            text: app.query
+                            onTextEdited: app.query = text
+                            onAccepted: app.open(app.results[0])
+                            Keys.onEscapePressed: app.query = ""
+                            background: Rectangle {
+                                radius: height / 2
+                                color: Style.card
+                                border.width: search.activeFocus ? 2 : 0
+                                border.color: Style.accent
+                            }
+                            Shortcut { sequence: "Ctrl+F"; onActivated: search.forceActiveFocus() }
+                        }
+                        Text {
+                            visible: app.query.trim() !== "" && app.results.length === 0
+                            text: "Ничего не нашлось"
+                            color: Style.muted
+                            font.pixelSize: 13
+                            padding: 12
+                        }
+                        Repeater {
+                            model: app.results
+                            Rectangle {
+                                id: hit
+                                required property var modelData
+                                width: menu.width
+                                height: lines.implicitHeight + 16
+                                radius: 16
+                                color: hitArea.containsMouse ? Style.card : "transparent"
+                                Column {
+                                    id: lines
+                                    anchors { left: parent.left; right: parent.right; margins: 12; verticalCenter: parent.verticalCenter }
+                                    Text { width: parent.width; text: hit.modelData.title; color: Style.text; font.pixelSize: 13; wrapMode: Text.Wrap }
+                                    Text { width: parent.width; text: hit.modelData.where; color: Style.muted; font.pixelSize: 11 }
+                                }
+                                MouseArea { id: hitArea; anchors.fill: parent; hoverEnabled: true; onClicked: app.open(hit.modelData) }
+                            }
+                        }
                         Repeater {
                             model: app.pages
                             Column {
                                 id: entry
+                                visible: app.query.trim() === ""
                                 required property var modelData
                                 required property int index
                                 width: menu.width
@@ -311,6 +387,23 @@ ShellRoot {
                                 readonly property bool last: index === fields.length - 1 || fields[index + 1].group !== modelData.group
                                 Layout.fillWidth: true
                                 spacing: 0
+                                // ждём, пока страница разложится, потом прокручиваем
+                                Timer {
+                                    interval: 120
+                                    running: app.find !== "" && app.find === block.modelData.path
+                                    onTriggered: {
+                                        const view = scroll.contentItem
+                                        view.contentY = Math.max(0, Math.min(block.y, view.contentHeight - view.height))
+                                        flash.restart()
+                                        app.find = ""
+                                    }
+                                }
+                                SequentialAnimation {
+                                    id: flash
+                                    loops: 2
+                                    NumberAnimation { target: block; property: "opacity"; to: 0.35; duration: 180 }
+                                    NumberAnimation { target: block; property: "opacity"; to: 1; duration: 260 }
+                                }
                                 Text {
                                     visible: block.first
                                     text: block.modelData.group || ""

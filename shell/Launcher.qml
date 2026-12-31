@@ -29,6 +29,7 @@ Scope {
     signal clipboard()
     signal session(string name)
 
+    property var desk: null          // рабочий стол: туда переносят программы
     function toggle() { commandMode = false; active = !active }
 
     // Super+Q: при открытом «Пуске» переключает оболочку команд, иначе открывает терминал
@@ -214,6 +215,18 @@ Scope {
                 if (rows[index]) list.currentIndex = index
             }
 
+            property var carried: null       // программа, которую тянут на стол
+            property real carryX: 0
+            property real carryY: 0
+            IconImage {
+                visible: window.carried !== null
+                z: 100
+                x: window.carryX - width / 2
+                y: window.carryY - height / 2
+                implicitSize: 56
+                source: window.carried ? Quickshell.iconPath(window.carried.icon, "application-x-executable") : ""
+            }
+
             // щелчок мимо закрывает
             MouseArea { anchors.fill: parent; onClicked: hub.active = false }
 
@@ -228,7 +241,7 @@ Scope {
                 border.width: 1
                 border.color: Style.line
                 property real appear: 0
-                opacity: appear
+                opacity: appear * (window.carried ? 0.15 : 1)     // пока тянут, стол видно
                 transform: Translate { y: (1 - box.appear) * (window.fromTop ? -18 : 18) }
                 scale: 0.94 + 0.06 * appear
                 transformOrigin: window.fromTop ? Item.Top : Item.Bottom
@@ -432,8 +445,44 @@ Scope {
                                 enabled: !row.head
                                 hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                onPositionChanged: list.currentIndex = row.index
+                                // вбок или долгим нажатием — тащим; вверх и вниз по-прежнему листает
+                                property point from
+                                property bool carrying: false
+                                preventStealing: carrying
+                                function follow(mouse) {
+                                    const at = mapToItem(null, mouse.x, mouse.y)
+                                    window.carryX = at.x
+                                    window.carryY = at.y
+                                }
+                                function lift(mouse) {
+                                    carrying = true
+                                    window.carried = row.modelData.entry
+                                    follow(mouse)
+                                }
+                                onPressed: mouse => { from = Qt.point(mouse.x, mouse.y); carrying = false }
+                                onPressAndHold: mouse => {
+                                    if (mouse.button === Qt.LeftButton && row.modelData.kind === "app" && !carrying) lift(mouse)
+                                }
+                                onPositionChanged: mouse => {
+                                    if (carrying) { follow(mouse); return }
+                                    list.currentIndex = row.index
+                                    if (pressedButtons & Qt.LeftButton && row.modelData.kind === "app"
+                                            && Math.abs(mouse.x - from.x) > 24 && Math.abs(mouse.y - from.y) < 16) lift(mouse)
+                                }
+                                onCanceled: { carrying = false; window.carried = null }
+                                onReleased: mouse => {
+                                    if (!carrying) return
+                                    const entry = window.carried
+                                    window.carried = null
+                                    const at = mapToItem(box, mouse.x, mouse.y)
+                                    // отпустили внутри «Пуска» — передумали
+                                    if (entry && hub.desk && (at.x < 0 || at.y < 0 || at.x > box.width || at.y > box.height)) {
+                                        hub.desk.add(entry.id, window.carryX, window.carryY)
+                                        hub.active = false
+                                    }
+                                }
                                 onClicked: mouse => {
+                                    if (carrying) return
                                     if (mouse.button === Qt.RightButton && row.modelData.kind === "app") {
                                         pinMenu.entry = row.modelData.entry
                                         session.asking = ""
@@ -460,6 +509,14 @@ Scope {
                                 text: pinMenu.entry ? pinMenu.entry.name : ""
                                 color: Style.text
                                 font.pixelSize: 15
+                            }
+                            ArButton {
+                                visible: hub.desk !== null
+                                text: "На рабочий стол"
+                                onClicked: {
+                                    hub.desk.add(pinMenu.entry.id)
+                                    pinMenu.entry = null
+                                }
                             }
                             ArButton {
                                 text: "Закрепить плиткой"

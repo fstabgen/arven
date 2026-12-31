@@ -501,9 +501,13 @@ def theme(dark, cursor=None):
 
 
 def apps_menu():
-    """«Arven Update» и «Arven Store» в «Пуске»."""
+    """«Arven Settings», «Arven Update» и «Arven Store» в «Пуске» и на рабочем столе."""
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
     data.mkdir(parents=True, exist_ok=True)
+    write(data / "arven-settings.desktop",
+          "[Desktop Entry]\nType=Application\nName=Arven Settings\nComment=Настройки Arven\n"
+          f'Exec=quickshell -p "{ROOT / "settings-ui"}"\n'
+          "Terminal=false\nIcon=preferences-system\nCategories=Settings;\n")
     write(data / "arven-update.desktop",
           "[Desktop Entry]\nType=Application\nName=Arven Update\nComment=Обновления и снимки системы\n"
           f'Exec=quickshell -p "{ROOT / "update-ui"}"\n'

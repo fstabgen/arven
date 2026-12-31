@@ -59,11 +59,13 @@ ShellRoot {
         }
     }
 
+    Desktop { id: desktop; shell: app }
     Screenshot { id: screenshot; shell: app }
 
     Launcher {
         id: launcher
         shell: app
+        desk: desktop
         quiet: notifications.quiet
         notices: notifications.history
         onClearNotices: notifications.clear()
