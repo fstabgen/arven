@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 import "../ui"
+import "System.js" as Hardware
 
 // О компьютере и об Arven.
 ArScrollView {
@@ -17,20 +18,17 @@ ArScrollView {
 
     Process {
         running: true
-        command: ["sh", "-c", "echo host=$(uname -n); echo kernel=$(uname -r); "
-            + "echo cpu=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1); "
-            + "echo ram=$(awk '/MemTotal/ {printf \"%.1f ГиБ\", $2/1048576}' /proc/meminfo); "
-            + "echo gpu=$(lspci 2>/dev/null | grep -Ei 'vga|3d controller' | head -1 | sed 's/.*: //'); "
-            + "echo disk=$(df -h / | awk 'NR==2 {print $3 \" из \" $2}')"]
+        command: ["sh", "-c", [
+            "echo \"host=$(uname -n)\"",
+            "echo \"kernel=$(uname -r)\"",
+            "echo \"cpu=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo | head -1)\"",
+            "awk '/MemTotal/ {printf \"ram=%.1f ГиБ\\n\", $2/1048576}' /proc/meminfo",
+            "df -Pk / | awk 'NR==2 {printf \"disk=%.0f из %.0f ГиБ занято\\n\", $3/1048576, $2/1048576}'",
+            // все видеокарты: у ноутбука их бывает две
+            "lspci 2>/dev/null | sed -n 's/^.*\\(VGA compatible\\|3D\\|Display\\) controller: /gpu=/p'"
+        ].join("\n")]
         stdout: StdioCollector {
-            onStreamFinished: {
-                const found = {}
-                for (const line of text.split("\n")) {
-                    const at = line.indexOf("=")
-                    if (at > 0) found[line.slice(0, at)] = line.slice(at + 1)
-                }
-                page.info = found
-            }
+            onStreamFinished: page.info = Hardware.parse(text)
         }
     }
     FileView {
@@ -107,16 +105,20 @@ ArScrollView {
                     id: card
                     required property var modelData
                     Layout.fillWidth: true
+                    Layout.fillHeight: true      // соседние карточки одной высоты
                     Layout.preferredWidth: 1
-                    implicitHeight: 72
+                    implicitHeight: Math.max(72, lines.implicitHeight + 28)
                     radius: 20
                     color: Style.card
                     Column {
+                        id: lines
                         anchors { left: parent.left; right: parent.right; margins: 16; verticalCenter: parent.verticalCenter }
                         spacing: 4
                         Text { text: card.modelData[0]; color: Style.muted; font.pixelSize: 12 }
                         Text {
                             width: parent.width
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 4
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                             text: card.modelData[1] ? (page.info[card.modelData[1]] || "—") : "Arven Linux"

@@ -10,6 +10,18 @@ assert.deepStrictEqual(N.fields("*:70:WPA2:дом\\:5G"), ["*", "70", "WPA2", "�
 assert.deepStrictEqual(N.networks(" :40:WPA2:a\n*:30:WPA2:a\n :90::b\n :10:WPA2:").map(n => [n.ssid, n.active, n.secure]),
     [["a", true, true], ["b", false, false]])
 assert.deepStrictEqual(N.devices("Device AA:BB:CC:DD:EE:0F Мои наушники\nмусор"), [{ mac: "AA:BB:CC:DD:EE:0F", name: "Мои наушники" }])
+const hw = fs.readFileSync(path.join(__dirname, "../settings-ui/pages/System.js"), "utf8").replace(/^\.pragma library/m, "")
+const H = new Function(hw + "; return { cpu, gpu, parse }")()
+assert.strictEqual(H.cpu("Intel(R) Pentium(R) CPU 6405U @ 2.40GHz"), "Intel Pentium 6405U")
+assert.strictEqual(H.cpu("12th Gen Intel(R) Core(TM) i5-12450H"), "Intel Core i5-12450H")
+assert.strictEqual(H.cpu("AMD Ryzen 5 5500U with Radeon Graphics"), "AMD Ryzen 5 5500U")
+assert.strictEqual(H.cpu("AMD Ryzen 7 5800X 8-Core Processor"), "AMD Ryzen 7 5800X")
+assert.strictEqual(H.gpu("Intel Corporation Comet Lake-U GT2 [UHD Graphics] (rev 02)"), "Intel UHD Graphics")
+assert.strictEqual(H.gpu("Advanced Micro Devices, Inc. [AMD/ATI] Lucienne (rev c1)"), "AMD Lucienne")
+assert.strictEqual(H.gpu("NVIDIA Corporation GA106M [GeForce RTX 3060 Mobile / Max-Q] (rev a1)"), "NVIDIA GeForce RTX 3060 Mobile / Max-Q")
+assert.strictEqual(H.gpu("Red Hat, Inc. Virtio 1.0 GPU (rev 01)"), "Red Hat, Inc. Virtio 1.0 GPU")
+assert.strictEqual(H.parse("host=a\ngpu=Intel Corporation HD Graphics 620\ngpu=NVIDIA Corporation GM108M [GeForce 940MX]\n").gpu,
+    "Intel HD Graphics 620\nNVIDIA GeForce 940MX")
 const S = load("Search.js", "layoutSwap, calc, rank, frequent, remember")
 const T = load("Tiles.js", "pack, drop, remove, ungroup")
 const D = load("Dock.js", "items, covered")
