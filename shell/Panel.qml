@@ -58,6 +58,9 @@ PanelWindow {
         return text.split(" ").filter(name => known[name]).map(name => known[name])
     }
 
+    // место в правом углу под полоску «показать рабочий стол»
+    readonly property int corner: 16
+
     // высота капсул внутри панели
     readonly property int chip: options.height - 8
     // на прозрачной панели плотные капсулы выглядят пятнами, поэтому они прозрачнее самой панели
@@ -140,7 +143,7 @@ PanelWindow {
     }
     Island { inner: leftSide; x: 0 }
     Island { inner: middle; anchors.horizontalCenter: parent.horizontalCenter }
-    Island { inner: rightSide; anchors.right: parent.right }
+    Island { inner: rightSide; anchors.right: parent.right; anchors.rightMargin: panel.corner }
 
     Section {
         id: leftSide
@@ -157,7 +160,7 @@ PanelWindow {
     Section {
         id: rightSide
         anchors.right: parent.right
-        anchors.rightMargin: 4
+        anchors.rightMargin: 4 + panel.corner
         anchors.verticalCenter: parent.verticalCenter
         items: panel.widgets(panel.names.right)
     }
@@ -168,9 +171,31 @@ PanelWindow {
         Garland {
             required property var modelData
             x: !modelData ? (panel.filled ? 0 : 16) : modelData === leftSide ? 16
-               : modelData === middle ? (panel.width - width) / 2 : panel.width - width - 16
+               : modelData === middle ? (panel.width - width) / 2 : panel.width - width - 16 - panel.corner
             width: modelData ? Math.max(0, modelData.width - 24) : panel.width - 2 * x
             visible: width > 0
+        }
+    }
+
+    // «свернуть всё», как в Windows: полоска в самом углу, повторный щелчок возвращает окна
+    MouseArea {
+        id: peek
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: panel.corner
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: if (panel.space)
+            Quickshell.execDetached([panel.shell.root + "/bin/arven-workspaces", "desktop", String(panel.space.id)])
+
+        Rectangle {
+            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            width: peek.containsMouse ? 6 : 4
+            height: peek.pressed ? panel.chip * 0.4 : peek.containsMouse ? panel.chip * 0.75 : panel.chip * 0.55
+            radius: width / 2
+            color: peek.containsMouse ? Style.accent : Style.muted
+            Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 150 } }
         }
     }
 

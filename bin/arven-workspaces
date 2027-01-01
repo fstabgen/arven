@@ -3,6 +3,7 @@
 
 arven-workspaces watch          печатает состояние столов строками JSON
 arven-workspaces go ID N        переключить экран ID на стол N (с нуля)
+arven-workspaces desktop ID     свернуть все окна экрана ID, повторно вернуть
 """
 import json
 import os
@@ -129,10 +130,19 @@ def go(output_id, number):
     receive(stream)
 
 
+def show_desktop(output_id):
+    # Wayfire сам помнит, что свернул, и забывает, если открыть новое окно
+    stream = connect()
+    send(stream, "wm-actions/toggle_showdesktop", {"output_id": output_id})
+    receive(stream)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["watch"]:
         watch()
     elif len(sys.argv) == 4 and sys.argv[1] == "go":
         go(int(sys.argv[2]), int(sys.argv[3]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "desktop":
+        show_desktop(int(sys.argv[2]))
     else:
         sys.exit(__doc__)
