@@ -78,6 +78,35 @@ Item {
         }
     }
 
+    // значок из темы, а если его там нет — первая буква названия
+    component AppIcon: Item {
+        id: badge
+        property var app
+        property int size: 36
+        implicitWidth: size
+        implicitHeight: size
+        Image {
+            id: picture
+            anchors.fill: parent
+            source: badge.app && badge.app.icon ? "file://" + badge.app.icon : ""
+            sourceSize: Qt.size(badge.size * 2, badge.size * 2)
+            asynchronous: true
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: picture.status !== Image.Ready
+            radius: Style.radius
+            color: Style.side
+            Text {
+                anchors.centerIn: parent
+                text: badge.app ? badge.app.name.charAt(0).toUpperCase() : ""
+                color: Style.muted
+                font.pixelSize: badge.size * 0.45
+                font.weight: Font.DemiBold
+            }
+        }
+    }
+
     Process {
         id: list
         command: [store.root + "/bin/arven-store", "list"]
@@ -151,6 +180,10 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 10
+                    AppIcon {
+                        app: row.modelData
+                        size: 36
+                    }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
@@ -200,6 +233,11 @@ Item {
 
         RowLayout {
             spacing: 12
+            AppIcon {
+                app: store.app
+                size: 64
+                Layout.alignment: Qt.AlignTop
+            }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4

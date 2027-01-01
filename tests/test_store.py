@@ -31,6 +31,18 @@ class Questions(unittest.TestCase):
         self.assertIsNone(store["question"]("==> Making package: foo"))
 
 
+class Icons(unittest.TestCase):
+    def test_icon_path_or_letter(self):
+        store = runpy.run_path(str(ROOT / "bin" / "arven-store"))
+        names = {s.name: s for s in store["sw"].SOFTWARE}
+        self.assertEqual(set(store["ICONS"]) - set(names), set())       # опечаток в названиях нет
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "telegram.svg")
+            file.write_text("<svg/>")
+            self.assertEqual(store["icon"](names["Telegram"], folder), str(file))
+            self.assertEqual(store["icon"](names["Firefox"], folder), "")
+
+
 class Gui(unittest.TestCase):
     def talk(self, *answers):
         with tempfile.TemporaryDirectory() as folder:

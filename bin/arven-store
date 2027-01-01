@@ -29,6 +29,33 @@ HINTS = {"Rust": "осталось выполнить: rustup default stable",
          "Docker": "чтобы запускать без sudo: sudo usermod -aG docker $USER (даёт права уровня root)"}
 
 
+# значки берём из темы Papirus: она стоит вместе с Arven, ничего не нужно хранить и скачивать
+ICON_DIR = "/usr/share/icons/Papirus/64x64/apps"
+ICONS = {
+    "Firefox": "firefox", "Chromium": "chromium", "Vivaldi": "vivaldi", "Brave": "brave", "Zen": "zen-browser",
+    "Telegram": "telegram", "Kotatogram": "kotatogram", "Discord": "discord", "Vesktop": "vesktop",
+    "Signal": "signal-desktop", "ZapZap": "com.rtosta.zapzap", "Thunderbird": "thunderbird", "Steam": "steam",
+    "Minecraft (PolyMC)": "org.polymc.PolyMC", "Sober (Roblox)": "grapejuice-roblox-player", "Lutris": "lutris",
+    "Heroic": "heroic", "mpv": "mpv", "imv": "multimedia-photo-viewer", "VLC": "vlc", "Spotify": "spotify",
+    "Amberol": "io.bassi.Amberol", "Яндекс Музыка": "yandex-music", "GIMP": "gimp", "Krita": "krita",
+    "Inkscape": "inkscape", "Blender": "blender", "Kdenlive": "kdenlive", "OBS Studio": "com.obsproject.Studio",
+    "Audacity": "audacity", "LibreOffice": "libreoffice-startcenter", "OnlyOffice": "onlyoffice-desktopeditors",
+    "Obsidian": "obsidian", "Zathura": "org.pwmt.zathura", "Neovim": "nvim", "VS Code": "visual-studio-code",
+    "VS Codium": "vscodium", "Zed": "dev.zed.Zed", "Python pip": "python", "Rust": "rust", "Godot": "godot",
+    "Git и GitHub CLI": "git", "Docker": "docker-desktop", "Nautilus": "org.gnome.Nautilus",
+    "Thunar": "org.xfce.thunar", "архиватор": "file-roller", "btop": "btop", "GParted": "gparted",
+    "Timeshift": "timeshift", "KeePassXC": "keepassxc", "Bluetooth": "preferences-system-bluetooth",
+    "микшер громкости": "pavucontrol", "qBittorrent": "qbittorrent", "Transmission": "transmission",
+    "fastfetch": "utilities-terminal", "lazygit": "git", "Yume Nikki": "applications-games",
+}
+
+
+def icon(soft, folder=ICON_DIR):
+    """Путь к значку программы; пусто — окно нарисует первую букву названия."""
+    path = os.path.join(folder, ICONS.get(soft.name, "") + ".svg")
+    return path if os.path.isfile(path) else ""
+
+
 def lines(*argv):
     """Вывод программы по строкам; пусто, если её нет или она не справилась."""
     try:
@@ -51,6 +78,7 @@ def listing():
     packages = lines("pacman", "-Qq")
     flatpaks = lines("flatpak", "list", "--app", "--columns=application")
     return [{"name": s.name, "cat": s.cat, "source": s.source, "about": s.about, "details": s.details, "packages": list(s.packages),
+             "icon": icon(s),
              "installed": is_installed(s, packages, flatpaks)} for s in sw.SOFTWARE]
 
 
