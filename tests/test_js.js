@@ -5,11 +5,17 @@ function load(name, names) {
     return new Function(src + "; return {" + names + "}")()
 }
 const net = fs.readFileSync(path.join(__dirname, "../settings-ui/pages/Net.js"), "utf8").replace(/^\.pragma library/m, "")
-const N = new Function(net + "; return { fields, networks, devices }")()
+const N = new Function(net + "; return { fields, networks, devices, links, details, saved }")()
 assert.deepStrictEqual(N.fields("*:70:WPA2:дом\\:5G"), ["*", "70", "WPA2", "дом:5G"])
 assert.deepStrictEqual(N.networks(" :40:WPA2:a\n*:30:WPA2:a\n :90::b\n :10:WPA2:").map(n => [n.ssid, n.active, n.secure]),
     [["a", true, true], ["b", false, false]])
 assert.deepStrictEqual(N.devices("Device AA:BB:CC:DD:EE:0F Мои наушники\nмусор"), [{ mac: "AA:BB:CC:DD:EE:0F", name: "Мои наушники" }])
+assert.deepStrictEqual(N.networks("*:80:WPA2:a:270 Mbit/s:5180 MHz").map(n => [n.rate, n.frequency]), [["270 Mbit/s", "5180 MHz"]])
+assert.deepStrictEqual(N.links("ethernet:unavailable:enp1s0:\nwifi:connected:wlan0:дом\\:5G\nloopback:connected (externally):lo:lo"),
+    { wifi: { device: "wlan0", state: "connected", connection: "дом:5G" }, wired: { device: "enp1s0", state: "unavailable", connection: "" } })
+assert.deepStrictEqual(N.details("IP4.ADDRESS[1]:192.168.1.5/24\nIP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:1.1.1.1\nIP4.DNS[2]:8.8.8.8\n"),
+    { address: "192.168.1.5/24", gateway: "192.168.1.1", dns: "1.1.1.1, 8.8.8.8" })
+assert.deepStrictEqual(N.saved("дом:802-11-wireless\nкабель:802-3-ethernet"), ["дом"])
 const hw = fs.readFileSync(path.join(__dirname, "../settings-ui/pages/System.js"), "utf8").replace(/^\.pragma library/m, "")
 const H = new Function(hw + "; return { cpu, gpu, parse }")()
 assert.strictEqual(H.cpu("Intel(R) Pentium(R) CPU 6405U @ 2.40GHz"), "Intel Pentium 6405U")

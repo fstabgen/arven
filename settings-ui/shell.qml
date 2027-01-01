@@ -563,7 +563,7 @@ ShellRoot {
             readonly property var sides: ["left", "center", "right"]
             titles: ["Слева", "По центру", "Справа"]
             names: ({ launcher: "Пуск", dock: "Док", windows: "Окна", workspaces: "Столы", clock: "Часы",
-                tray: "Трей", layout: "Раскладка", volume: "Громкость", battery: "Батарея", settings: "Настройки", power: "Питание" })
+                tray: "Трей", layout: "Раскладка", volume: "Громкость", wifi: "Wi-Fi", bluetooth: "Bluetooth", battery: "Батарея", settings: "Настройки", power: "Питание" })
             lists: sides.map(side => app.read("panel." + side).split(" ").filter(id => id))
             onEdited: next => sides.forEach((side, i) => app.write("panel." + side, next[i].join(" ")))
         }

@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.Pipewire
+import Quickshell.Bluetooth
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import QtQuick.Shapes
@@ -30,6 +31,9 @@ PanelWindow {
     // Wayfire сам добавляет к этой зоне отступ от края
     exclusiveZone: options.height + (filled ? 0 : gap)
     color: "transparent"
+    // клавиатура нужна панели только для пароля Wi-Fi
+    property bool typing: false
+    WlrLayershell.keyboardFocus: typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     // solid — одна полоса; center — «Пуск» и док переезжают в середину; islands — три острова
     readonly property string mode: options.mode
@@ -54,7 +58,7 @@ PanelWindow {
     // Виджеты в настройках перечислены через пробел: так задаются состав и порядок.
     function widgets(text) {
         const known = { launcher: launcher, workspaces: spaces, windows: apps, dock: apps, clock: clock,
-                        tray: tray, layout: keyboard, volume: volume, battery: battery, settings: settingsButton, power: power }
+                        tray: tray, layout: keyboard, volume: volume, wifi: wifi, bluetooth: bluetooth, battery: battery, settings: settingsButton, power: power }
         return text.split(" ").filter(name => known[name]).map(name => known[name])
     }
 
@@ -489,14 +493,18 @@ PanelWindow {
 
     Component {
         id: volume
-        // кольцо громкости; щелчок: выключить звук, колесо: громкость
+        // кольцо громкости; щелчок: меню, правый или средний: выключить звук, колесо: громкость
         Pill {
             id: chip
             readonly property var sink: Pipewire.defaultAudioSink
             readonly property var audio: sink ? sink.audio : null
             readonly property bool muted: !audio || audio.muted
             readonly property real level: audio ? Math.min(1, audio.volume) : 0
-            onClicked: mouse => { if (mouse.button === Qt.LeftButton && audio) audio.muted = !audio.muted }
+            readonly property bool open: panel.shell.openMenu === chip
+            onClicked: mouse => {
+                if (mouse.button === Qt.LeftButton) panel.shell.toggleMenu(chip)
+                else if (audio) audio.muted = !audio.muted
+            }
             onWheel: wheel => {
                 if (audio) audio.volume = Math.max(0, Math.min(1, audio.volume + (wheel.angleDelta.y > 0 ? 0.05 : -0.05)))
             }
@@ -525,6 +533,83 @@ PanelWindow {
                     strokeColor: chip.muted ? Style.muted : Style.text; strokeWidth: 1.5; fillColor: "transparent"
                     capStyle: ShapePath.RoundCap
                     PathSvg { path: chip.muted ? "M17 12l4 4M21 12l-4 4" : "M17.500 11q2.500 3 0 6" }
+                }
+            }
+            // красная пометка: кто-то слушает микрофон или смотрит в камеру
+            Rectangle {
+                visible: panel.shell.privacy.busy
+                anchors { right: parent.right; top: parent.top }
+                width: 10
+                height: 10
+                radius: 5
+                color: Style.danger
+                border.width: 2
+                border.color: Style.bg
+            }
+            PanelPopup {
+                owner: chip
+                below: panel.top
+                open: chip.open
+                onDismissed: panel.shell.closeMenu(chip)
+                body: Component {
+                    SoundMenu { shell: panel.shell; privacy: panel.shell.privacy; onCloseRequested: panel.shell.closeMenu(chip) }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: wifi
+        Pill {
+            id: link
+            readonly property bool open: panel.shell.openMenu === link
+            readonly property var net: panel.shell.network
+            readonly property bool cable: net.wired !== null && net.wired.state.startsWith("connected")
+            active: open
+            onClicked: mouse => { if (mouse.button === Qt.LeftButton) panel.shell.toggleMenu(link) }
+            onOpenChanged: panel.typing = open
+            Component.onDestruction: if (open) panel.typing = false
+            Glyph {
+                anchors.centerIn: parent
+                color: link.open ? Style.onAccent : link.net.online ? Style.text : Style.muted
+                path: link.cable ? "M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3"
+                    : !link.net.powered ? "M3 9q9-8 18 0M6 13q6-5 12 0M9.500 16.500q2.500-2 5 0M12 20h.01M4 3l16 18"
+                    : "M3 9q9-8 18 0M6 13q6-5 12 0M9.500 16.500q2.500-2 5 0M12 20h.01"
+            }
+            PanelPopup {
+                owner: link
+                below: panel.top
+                open: link.open
+                onDismissed: panel.shell.closeMenu(link)
+                body: Component {
+                    WifiMenu { shell: panel.shell; net: link.net; onCloseRequested: panel.shell.closeMenu(link) }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: bluetooth
+        Pill {
+            id: blue
+            readonly property bool open: panel.shell.openMenu === blue
+            readonly property var adapter: Bluetooth.defaultAdapter
+            readonly property bool on: adapter !== null && adapter.enabled
+            readonly property bool linked: on && adapter.devices.values.some(device => device.connected)
+            active: open
+            onClicked: mouse => { if (mouse.button === Qt.LeftButton) panel.shell.toggleMenu(blue) }
+            Glyph {
+                anchors.centerIn: parent
+                color: blue.open ? Style.onAccent : blue.linked ? Style.accent : blue.on ? Style.text : Style.muted
+                path: blue.on ? "M7 7l10 10-5 4V3l5 4L7 17" : "M7 7l10 10-5 4V3l5 4L7 17M4 3l16 18"
+            }
+            PanelPopup {
+                owner: blue
+                below: panel.top
+                open: blue.open
+                onDismissed: panel.shell.closeMenu(blue)
+                body: Component {
+                    BluetoothMenu { shell: panel.shell; onCloseRequested: panel.shell.closeMenu(blue) }
                 }
             }
         }
@@ -612,9 +697,9 @@ PanelWindow {
         // меню открывается над кнопкой (или под ней, если панель сверху)
         Pill {
             id: toggle
-            property bool open: false
+            readonly property bool open: panel.shell.openMenu === toggle
             active: open
-            onClicked: mouse => { if (mouse.button === Qt.LeftButton) open = !open }
+            onClicked: mouse => { if (mouse.button === Qt.LeftButton) panel.shell.toggleMenu(toggle) }
             Image {
                 anchors.centerIn: parent
                 source: "file://" + panel.shell.root + "/assets/icons/poweroff.svg"
@@ -626,7 +711,7 @@ PanelWindow {
                 anchor.gravity: (panel.top ? Edges.Bottom : Edges.Top) | Edges.Left
                 visible: toggle.open
                 grabFocus: true
-                onVisibleChanged: if (!visible) toggle.open = false
+                onVisibleChanged: if (!visible) panel.shell.closeMenu(toggle)
                 implicitWidth: 180
                 implicitHeight: list.implicitHeight + 28
                 color: "transparent"
@@ -655,7 +740,7 @@ PanelWindow {
                                 base: "transparent"
                                 onClicked: mouse => {
                                     if (mouse.button !== Qt.LeftButton) return
-                                    toggle.open = false
+                                    panel.shell.closeMenu(toggle)
                                     Quickshell.execDetached(action.modelData.command)
                                 }
                                 Label { text: action.modelData.text; color: Style.text }

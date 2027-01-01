@@ -441,7 +441,10 @@ def upgrade(user):
     # столы с панели убраны, на их месте док
     if version < 3 and panel.get("left") == "launcher workspaces windows":
         del panel["left"]
-    user["version"] = max(version, 4)
+    # на панели появились Wi-Fi, Bluetooth и звук: нетронутый правый край берём новый
+    if version < 5 and panel.get("right") == "tray layout clock":
+        del panel["right"]
+    user["version"] = max(version, 5)
     if version >= 2:
         return
     if panel.get("center") == "clock" and panel.get("right") == "tray volume battery settings power":

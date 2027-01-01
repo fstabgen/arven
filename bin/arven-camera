@@ -1,0 +1,11 @@
+#!/bin/sh
+# Печатает имена программ, открывших камеру напрямую. Видны только свои процессы.
+# PipeWire и WirePlumber пропускаются: их клиентов панель видит сама.
+device=${1:-/dev/video}
+set -- "$device"*
+[ -e "$1" ] || exit 0
+find /proc/[0-9]*/fd -lname "$device*" -printf '%h\n' 2>/dev/null | sort -u |
+while IFS=/ read -r _ _ pid _; do
+    name=$(cat "/proc/$pid/comm" 2>/dev/null) || continue
+    case $name in pipewire | wireplumber) ;; *) echo "$name" ;; esac
+done

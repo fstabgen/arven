@@ -17,11 +17,17 @@ Item {
         height: 16
         radius: 8
         color: Style.line
-        Rectangle {
-            width: Math.max(height, parent.width * Math.max(0, Math.min(1, slider.value)))
+        Item {
+            // середина ручки: 3 + (ширина - 6) * значение
+            width: 3 + (parent.width - 6) * Math.max(0, Math.min(1, slider.value))
             height: parent.height
-            radius: 8
-            color: slider.fill
+            clip: true
+            Rectangle {
+                width: slider.width
+                height: parent.height
+                radius: 8
+                color: slider.fill
+            }
         }
     }
     Rectangle {

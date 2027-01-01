@@ -18,6 +18,21 @@ ShellRoot {
     readonly property bool docked: settings !== null && settings.panel.mode === "dock"
     readonly property int dockHeight: settings ? Math.max(56, settings.panel.height + 12) : 56
     readonly property bool launcherOpen: launcher.active
+    readonly property var privacy: privacyState
+    readonly property var network: networkState
+
+    // открыто не больше одного меню панели, на всех экранах
+    property Item openMenu: null
+    function toggleMenu(owner) {
+        const next = openMenu === owner ? null : owner
+        openMenu = null
+        // новое открывается после того, как прежнее отпустило захват мыши
+        if (next) Qt.callLater(() => openMenu = next)
+    }
+    function closeMenu(owner) { if (openMenu === owner) openMenu = null }
+
+    Privacy { id: privacyState; root: app.root }
+    Network { id: networkState }
 
     FileView {
         id: settingsFile
@@ -111,18 +126,18 @@ ShellRoot {
     function openLauncher() {
         const own = app.settings.apps.launcher
         if (own) Quickshell.execDetached(["sh", "-c", own])
-        else launcher.toggle()
+        else { openMenu = null; launcher.toggle() }
     }
 
     IpcHandler {
         target: "launcher"
-        function toggle(): void { launcher.toggle() }
+        function toggle(): void { app.openMenu = null; launcher.toggle() }
         function terminal(): void { launcher.terminalKey() }
     }
 
     IpcHandler {
         target: "clipboard"
-        function toggle(): void { clipboard.toggle() }
+        function toggle(): void { app.openMenu = null; clipboard.toggle() }
     }
 
     IpcHandler {

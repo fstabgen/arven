@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "keyboard": {
     "layouts": "us,ru",
     "switch": "grp:win_space_toggle"
@@ -107,7 +107,7 @@
     "height": 40,
     "left": "launcher dock windows",
     "center": "",
-    "right": "tray layout clock",
+    "right": "tray layout wifi bluetooth volume clock",
     "pinned": [
       "kitty",
       "firefox"

@@ -19,7 +19,13 @@ Scope {
 
     Process {
         id: grab
-        onExited: exitCode => service.active = exitCode === 0
+        onExited: exitCode => {
+            if (exitCode !== 0) return
+            // меню панели держит захват мыши, и выделение не выходит за его края.
+            // на снимке оно уже есть, поэтому закрываем
+            service.shell.openMenu = null
+            Qt.callLater(() => service.active = true)
+        }
     }
 
     Variants {

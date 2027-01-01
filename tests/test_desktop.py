@@ -27,15 +27,23 @@ class Upgrade(unittest.TestCase):
         user = {"version": 3, "apps": {"lock": self.OLD}}
         apply.upgrade(user)
         self.assertEqual(user["apps"]["lock"], "arven-lock")
-        self.assertEqual(user["version"], 4)
+        self.assertEqual(user["version"], 5)
         user["apps"]["lock"] = self.OLD             # выбрали swaylock сами
         apply.upgrade(user)
         self.assertEqual(user["apps"]["lock"], self.OLD)
 
+    def test_new_modules_reach_untouched_panel_only(self):
+        untouched = {"version": 4, "panel": {"right": "tray layout clock"}}
+        changed = {"version": 4, "panel": {"right": "clock"}}
+        apply.upgrade(untouched)
+        apply.upgrade(changed)
+        self.assertEqual(untouched["panel"], {})
+        self.assertEqual(changed["panel"], {"right": "clock"})
+
     def test_very_old_settings_still_upgrade(self):
         user = {"panel": {"mode": "gnome", "left": "launcher workspaces windows"}}
         apply.upgrade(user)
-        self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 4})
+        self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 5})
 
 
 class Buttons(unittest.TestCase):
