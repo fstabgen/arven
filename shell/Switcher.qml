@@ -15,7 +15,7 @@ Scope {
     readonly property int current: space ? space.current : -1
     property int previous: -1
     property bool shown: false
-    readonly property int speed: shell.settings.animations.enabled ? 90 : 0
+    readonly property int speed: shell.settings.animations.enabled ? 200 : 0
     // Wayfire сообщает, когда переход начался и кончился; жест держит его, пока пальцы на тачпаде
     readonly property bool switching: space !== undefined && space.switching === true
     readonly property bool enabled: shell.settings.desktop.switcher
@@ -64,10 +64,10 @@ Scope {
                 anchors.fill: parent
                 opacity: 0
                 states: State { name: "on"; when: root.shown; PropertyChanges { target: scene; opacity: 1 } }
-                transitions: Transition { NumberAnimation { property: "opacity"; duration: root.speed } }
+                transitions: Transition { NumberAnimation { property: "opacity"; duration: root.speed; easing.type: Easing.InOutSine } }
                 onOpacityChanged: loader.keep = opacity > 0
 
-                Rectangle { anchors.fill: parent; color: "#99000000" }
+                Rectangle { anchors.fill: parent; color: "#59000000" }
 
                 Column {
                     anchors.centerIn: parent

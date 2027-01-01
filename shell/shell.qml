@@ -100,6 +100,7 @@ ShellRoot {
         onSession: name => curtain.run(name)
     }
 
+    Overview { id: overview; shell: app }
     PolkitDialog {}
     Curtain { id: curtain; shell: app }
     Clipboard { id: clipboard; shell: app }
@@ -133,6 +134,12 @@ ShellRoot {
         target: "launcher"
         function toggle(): void { app.openMenu = null; launcher.toggle() }
         function terminal(): void { launcher.terminalKey() }
+    }
+
+    IpcHandler {
+        target: "overview"
+        function show(): void { app.openMenu = null; overview.show() }
+        function commit(): void { overview.commit() }
     }
 
     IpcHandler {

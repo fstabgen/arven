@@ -134,6 +134,7 @@ ShellRoot {
             { group: "Горячие клавиши", path: "keys.screenshot_full", label: "Скриншот экрана", type: "key" },
             { group: "Горячие клавиши", path: "keys.server", label: "Серверный режим", type: "key" },
             { group: "Горячие клавиши", path: "keys.clipboard", label: "История буфера", type: "key" },
+            { group: "Горячие клавиши", path: "keys.overview", label: "Обзор столов (держать)", type: "key" },
             { group: "Горячие клавиши", path: "keys.close", label: "Закрыть окно", type: "key" },
             { group: "Горячие клавиши", path: "keys.fullscreen", label: "Во весь экран", type: "key" },
             { group: "Горячие клавиши", path: "keys.minimize", label: "Свернуть", type: "key" }

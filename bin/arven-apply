@@ -202,6 +202,8 @@ def build(s):
         sys.exit("workspaces: от 1 до 9")
     anim = s["animations"]
     ms = f"{int(anim['duration_ms']) if anim['enabled'] else 0}ms"
+    # столам нужно больше времени, чем окнам, и мягкий разгон с торможением
+    slide = f"{max(280, int(anim['duration_ms']))}ms sigmoid" if anim["enabled"] else "0ms"
     kind = lambda name: name if anim["enabled"] else "none"
 
     plugins = ["ipc", "ipc-rules", "autostart", "command", "decoration", "move", "resize", "place", "grid",
@@ -265,8 +267,8 @@ def build(s):
             "startup_duration": ms,
         },
         # с индикатором переход рисует он: переезд Wayfire закрыл бы его собой
-        "vswitch": {"duration": "0ms" if desk["switcher"] else ms},
-        "vswipe": {"fingers": 3, "duration": ms},
+        "vswitch": {"duration": "0ms" if desk["switcher"] else slide},
+        "vswipe": {"fingers": 3, "duration": slide},
         "fast-switcher": {
             "activate": "<alt> KEY_TAB",
             "activate_backward": "<alt> <shift> KEY_TAB",
@@ -352,6 +354,11 @@ def build(s):
     fixed["shot_full"] = ("binding", one_line(keys["screenshot_full"]), one_line(shot + " full"))
     fixed["clipboard"] = ("binding", one_line(keys["clipboard"]),
                           one_line("quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call clipboard toggle"))
+    # нажали — показать, отпустили — перейти. имена разные, иначе команда у них была бы общая.
+    # release-бинды Wayfire разбирает после обычных, поэтому первый не блокирует второй
+    overview = "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call overview "
+    fixed["overview"] = ("binding", one_line(keys["overview"]), one_line(overview + "show"))
+    fixed["overview_go"] = ("release_binding", one_line(keys["overview"]), one_line(overview + "commit"))
     fixed["server"] = ("binding", one_line(keys["server"]),
                        one_line(shlex.quote(str(ROOT / "bin" / "arven-server"))))
     for name, (prefix, key, cmd) in fixed.items():
@@ -444,7 +451,10 @@ def upgrade(user):
     # на панели появились Wi-Fi, Bluetooth и звук: нетронутый правый край берём новый
     if version < 5 and panel.get("right") == "tray layout clock":
         del panel["right"]
-    user["version"] = max(version, 5)
+    # вместо затемнения с индикатором столы теперь плавно переезжают; вернуть можно в настройках
+    if version < 6 and user.get("desktop", {}).get("switcher") is True:
+        del user["desktop"]["switcher"]
+    user["version"] = max(version, 6)
     if version >= 2:
         return
     if panel.get("center") == "clock" and panel.get("right") == "tray volume battery settings power":

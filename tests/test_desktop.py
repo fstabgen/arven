@@ -27,7 +27,7 @@ class Upgrade(unittest.TestCase):
         user = {"version": 3, "apps": {"lock": self.OLD}}
         apply.upgrade(user)
         self.assertEqual(user["apps"]["lock"], "arven-lock")
-        self.assertEqual(user["version"], 5)
+        self.assertEqual(user["version"], 6)
         user["apps"]["lock"] = self.OLD             # выбрали swaylock сами
         apply.upgrade(user)
         self.assertEqual(user["apps"]["lock"], self.OLD)
@@ -40,10 +40,19 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(untouched["panel"], {})
         self.assertEqual(changed["panel"], {"right": "clock"})
 
+    def test_old_default_switcher_gives_way_to_slide(self):
+        user = {"version": 5, "desktop": {"switcher": True}}
+        apply.upgrade(user)
+        self.assertEqual(user["desktop"], {})
+        # включённый заново после обновления не трогаем
+        user = {"version": 6, "desktop": {"switcher": True}}
+        apply.upgrade(user)
+        self.assertTrue(user["desktop"]["switcher"])
+
     def test_very_old_settings_still_upgrade(self):
         user = {"panel": {"mode": "gnome", "left": "launcher workspaces windows"}}
         apply.upgrade(user)
-        self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 5})
+        self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 6})
 
 
 class Buttons(unittest.TestCase):

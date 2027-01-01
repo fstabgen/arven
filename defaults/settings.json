@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "keyboard": {
     "layouts": "us,ru",
     "switch": "grp:win_space_toggle"
@@ -31,7 +31,7 @@
     "matugen": true,
     "cursor": "",
     "cursor_size": 24,
-    "switcher": true,
+    "switcher": false,
     "hide_empty": true,
     "switch_ms": 400
   },
@@ -76,6 +76,7 @@
     "screenshot": "KEY_SYSRQ | <super> <shift> KEY_S",
     "server": "<super> KEY_DELETE",
     "clipboard": "<super> KEY_V",
+    "overview": "<super> KEY_GRAVE",
     "screenshot_full": "<super> KEY_SYSRQ | <super> <shift> KEY_A"
   },
   "displays": [],
