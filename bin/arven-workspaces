@@ -130,11 +130,52 @@ def go(output_id, number):
     receive(stream)
 
 
-def show_desktop(output_id):
-    # Wayfire сам помнит, что свернул, и забывает, если открыть новое окно
+def ask(method, data=None):
     stream = connect()
-    send(stream, "wm-actions/toggle_showdesktop", {"output_id": output_id})
-    receive(stream)
+    send(stream, method, data)
+    answer = receive(stream)
+    stream.close()
+    return answer
+
+
+def here(view, output):
+    """Обычное окно на текущем столе этого экрана, в том числе свёрнутое."""
+    if view.get("output-id") != output["id"] or view.get("role") != "toplevel" or not view.get("mapped"):
+        return False
+    g = view["geometry"]
+    return (g["x"] + g["width"] / 2) // output["geometry"]["width"] == 0
+
+
+def show_desktop(output_id):
+    """Есть видимые окна — свернуть их, нет — вернуть свёрнутые в прошлый раз.
+
+    Встроенный режим Wayfire возвращает всё, как только открывается новое окно, поэтому помним сами.
+    """
+    output = next((found for found in outputs() if found["id"] == output_id), None)
+    if output is None:
+        return
+    views = [view for view in ask("window-rules/list-views") if here(view, output)]
+    folder = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    memory = os.path.join(folder, "arven-desktop-%d-%d.json" % (output_id, output["workspace"]["x"]))
+    visible = [view for view in views if not view.get("minimized")]
+    if visible:
+        # последнее активное окно в конце: вернётся последним и окажется сверху
+        visible.sort(key=lambda view: view.get("last-focus-timestamp", 0))
+        with open(memory, "w") as file:
+            json.dump([view["id"] for view in visible], file)
+        for view in visible:
+            ask("wm-actions/set-minimized", {"view_id": view["id"], "state": True})
+        return
+    try:
+        with open(memory) as file:
+            hidden = json.load(file)
+        os.remove(memory)
+    except (OSError, ValueError):
+        return
+    still = {view["id"] for view in views}      # закрытые за это время не трогаем
+    for view_id in hidden:
+        if view_id in still:
+            ask("wm-actions/set-minimized", {"view_id": view_id, "state": False})
 
 
 if __name__ == "__main__":
