@@ -137,13 +137,22 @@ elif [[ $mode == --check ]]; then
     exit 0
 fi
 
-# нужна ли перезагрузка: сменилось то, что уже запущено, или доставлены пакеты
+# что понадобится после обновления:
+#   reboot  сменилось то, что запускается только при входе
+#   reload  сменилась только панель и «Пуск»: их перезапускаем сами
 reboot=0
+reload=0
+changed() { ! git -C "$repo" diff --quiet "$old" "$new" -- "$@"; }
 if [[ -z $old ]] || ! git -C "$repo" cat-file -e "$old^{commit}" 2>/dev/null; then
     reboot=1
-elif ! git -C "$repo" diff --quiet "$old" "$new" -- shell bin/arven-session bin/arven-apply bin/buttons.py bin/arven-pixdecor defaults; then
-    reboot=1
+else
+    changed bin/arven-session bin/arven-pixdecor bin/arven-idle bin/arven-night bin/arven-clipboard \
+        bin/arven-wallpaper && reboot=1
+    changed shell settings-ui/ui bin/arven-workspaces bin/arven-keyboard && reload=1
 fi
+# автозапуск Wayfire читает только при входе; остальной конфиг подхватывает на ходу
+autostart() { sed -n '/^\[autostart\]/,/^$/p' "${XDG_CONFIG_HOME:-$HOME/.config}/arven/wayfire.ini" 2>/dev/null || true; }
+started="$(autostart)"
 
 # ставим только то, чего ещё нет
 step 8 15
@@ -152,7 +161,10 @@ mapfile -t packages < "$repo/packages.txt"
 mapfile -t missing < <(pacman -T "${packages[@]}")
 if ((${#missing[@]})); then
     echo "Не хватает: ${missing[*]}"
-    reboot=1
+    # новые обычные программы работают сразу, а эти подключаются при входе
+    for package in "${missing[@]}"; do
+        case $package in wayfire | quickshell | xdg-desktop-portal*) reboot=1 ;; esac
+    done
     step 15 55
     # pacman -Sy без -u не делаем: это частичное обновление, после него система может сломаться
     stale="Пакеты не поставились. Если они не скачались (404), сначала обнови систему: sudo pacman -Syu"
@@ -199,6 +211,12 @@ note "собираю скругления окон…"
 step 93 98
 note "применяю настройки…"
 "$dir/bin/arven-apply"
+[[ $(autostart) == "$started" ]] || reboot=1
+# после перезагрузки панель и так запустится заново
+if ((reload && !reboot)) && [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+    note "перезапускаю панель…"
+    "$dir/bin/arven-reload" || reboot=1
+fi
 step 100 100
 if [[ $mode == --gui ]] && ((reboot)); then echo "reboot=1"; fi
 echo "Arven обновлён: $dir"
