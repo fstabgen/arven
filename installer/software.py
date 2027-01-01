@@ -149,8 +149,8 @@ SOFTWARE = (
     _s("браузеры", "Brave", "brave-bin", "Chromium со встроенной блокировкой рекламы", "aur"),
     _s("браузеры", "Zen", "zen-browser-bin", "Firefox с боковыми вкладками", "aur"),
 
-    _s("общение", "Telegram", "telegram-desktop", "официальный клиент"),
-    _s("общение", "AyuGram", "ayugram-desktop-bin", "Telegram с режимом призрака", "aur"),
+    _s("общение", "Telegram", "telegram-desktop webkitgtk-6.0", "официальный клиент"),
+    _s("общение", "AyuGram", "ayugram-desktop-bin webkitgtk-6.0", "Telegram с режимом призрака", "aur"),
     _s("общение", "Kotatogram", "kotatogram-desktop-bin", "лёгкий форк Telegram", "aur"),
     _s("общение", "Discord", "com.discordapp.Discord", "официальный клиент", "flatpak"),
     _s("общение", "Vesktop", "vesktop-bin", "Discord с Vencord, нормальный захват экрана", "aur"),
