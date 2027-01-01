@@ -5,6 +5,7 @@ kitty
 zsh
 polkit
 webkitgtk-6.0
+fuse2
 zsh-autosuggestions
 zsh-syntax-highlighting
 fastfetch

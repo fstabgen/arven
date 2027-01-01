@@ -517,6 +517,9 @@ def theme(dark, cursor=None):
             break
 
 
+APPIMAGE_TYPES = ("application/vnd.appimage", "application/x-iso9660-appimage", "application/x-appimage")
+
+
 def apps_menu():
     """«Arven Settings», «Arven Update» и «Arven Store» в «Пуске» и на рабочем столе."""
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
@@ -533,6 +536,24 @@ def apps_menu():
           "[Desktop Entry]\nType=Application\nName=Arven Store\nComment=Программы из списка установщика\n"
           f'Exec=env ARVEN_TAB=store quickshell -p "{ROOT / "update-ui"}"\n'
           "Terminal=false\nIcon=system-software-install\nCategories=System;\n")
+    write(data / "arven-appimage.desktop",
+          "[Desktop Entry]\nType=Application\nName=AppImage\nComment=Программы одним файлом\n"
+          f'Exec="{ROOT / "bin" / "arven-appimage"}"\n'
+          "Terminal=false\nIcon=application-x-executable\nCategories=System;\n")
+    write(data / "arven-open-appimage.desktop",
+          "[Desktop Entry]\nType=Application\nName=Установить AppImage\nNoDisplay=true\n"
+          f'Exec="{ROOT / "bin" / "arven-appimage"}" open %f\n'
+          f"Terminal=false\nMimeType={';'.join(APPIMAGE_TYPES)};\n")
+    # двойной щелчок по AppImage; уже выбранную пользователем программу не меняем
+    for mime in APPIMAGE_TYPES:
+        try:
+            chosen = subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True,
+                                    text=True, timeout=10, check=False).stdout.strip()
+            if not chosen:
+                subprocess.run(["xdg-mime", "default", "arven-open-appimage.desktop", mime],
+                               timeout=10, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            break
 
 
 def main():

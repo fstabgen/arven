@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""AppImage: программа одним файлом. Установить, чтобы она появилась в «Пуске», и удалить.
+
+    arven-appimage                  окно со списком установленных
+    arven-appimage open ФАЙЛ        окно: установить или запустить (так открывается двойным щелчком)
+    arven-appimage list|info ФАЙЛ   то же для окна (JSON)
+    arven-appimage install ФАЙЛ     перенести в ~/Applications и сделать ярлык
+    arven-appimage run ФАЙЛ         запустить без установки
+    arven-appimage remove ID        удалить файл, ярлык и значок
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PREFIX = "arven-appimage-"
+KEEP = ("Comment", "Categories", "StartupWMClass", "Terminal")   # Exec из файла не берём
+
+
+def data():
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+
+
+def store():
+    return Path.home() / "Applications"
+
+
+def kind(file):
+    """0 — не программа, 2 — обычный AppImage, 1 — старый или без пометки."""
+    try:
+        with open(file, "rb") as stream:
+            head = stream.read(11)
+    except OSError:
+        return 0
+    if head[:4] != b"\x7fELF":
+        return 0
+    return 2 if head[8:11] == b"AI\x02" else 1
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9а-яё]+", "-", text.lower()).strip("-") or "app"
+
+
+def guess_name(file):
+    """«Obsidian-1.8.9-x86_64.AppImage» → «Obsidian»."""
+    stem = re.sub(r"(?i)\.appimage$", "", Path(file).name)
+    return re.split(r"(?i)[-_ ](?=v?\d|x86|amd64|aarch64|linux)", stem)[0] or stem
+
+
+def read_desktop(path):
+    found, inside = {}, False
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return found
+    for line in text.splitlines():
+        if line.startswith("["):
+            inside = line.strip() == "[Desktop Entry]"
+        elif inside and "=" in line:
+            key, value = line.split("=", 1)
+            found[key.strip()] = value.strip()
+    return found
+
+
+def extract(file, folder, pattern):
+    """Распаковка запускает код из самого файла: только после согласия на установку."""
+    try:
+        subprocess.run([str(file), "--appimage-extract", pattern], cwd=folder, timeout=120, check=False,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def follow(file, folder, name):
+    """Достать файл из образа вместе с цепочкой ссылок. None, если не вышло."""
+    top = Path(folder, "squashfs-root")
+    for _ in range(5):
+        extract(file, folder, name)
+        path = top / name
+        if not path.is_symlink():
+            return path if path.is_file() else None
+        target = os.path.normpath(os.path.join(os.path.dirname(name), os.readlink(path)))
+        if target.startswith(("/", "..")):       # ссылка наружу: не наше
+            return None
+        name = target
+    return None
+
+
+def metadata(file, folder):
+    """(поля ярлыка, путь к значку или None)."""
+    extract(file, folder, "*.desktop")
+    top = Path(folder, "squashfs-root")
+    entry = {}
+    for found in sorted(top.glob("*.desktop")):
+        real = follow(file, folder, found.name)
+        if real:
+            entry = read_desktop(real)
+            break
+    return entry, follow(file, folder, ".DirIcon")
+
+
+def quote(path):
+    """Путь для строки Exec."""
+    return '"%s"' % re.sub(r'(["`$\\])', r"\\\1", str(path)).replace("%", "%%")
+
+
+def installed():
+    result = []
+    for path in sorted((data() / "applications").glob(PREFIX + "*.desktop")):
+        entry = read_desktop(path)
+        result.append({"id": path.stem[len(PREFIX):], "name": entry.get("Name", path.stem),
+                       "icon": entry.get("Icon", ""), "file": entry.get("X-Arven-File", "")})
+    return result
+
+
+def install(file):
+    file = Path(file).resolve()
+    sort = kind(file)
+    if not sort:
+        raise ValueError("это не AppImage")
+    file.chmod(file.stat().st_mode | 0o755)
+    entry, picture = {}, None
+    with tempfile.TemporaryDirectory() as folder:
+        if sort == 2:                      # старые образы не умеют распаковываться и просто запустились бы
+            entry, picture = metadata(file, folder)
+        name = entry.get("Name") or guess_name(file)
+        ident = slug(name)
+        icon = "application-x-executable"
+        if picture:
+            # не в ~/.local/share/arven: ту папку обновление заменяет целиком
+            icons = data() / "arven-appimage"
+            icons.mkdir(parents=True, exist_ok=True)
+            with open(picture, "rb") as stream:
+                suffix = ".png" if stream.read(8).startswith(b"\x89PNG") else ".svg"
+            icon = str(icons / (ident + suffix))
+            shutil.copyfile(picture, icon)
+    store().mkdir(exist_ok=True)
+    target = store() / (ident + ".AppImage")
+    if file != target:
+        shutil.move(str(file), str(target))
+    lines = ["[Desktop Entry]", "Type=Application", "Name=" + name, "Exec=%s %%U" % quote(target),
+             "Icon=" + icon, "X-Arven-File=" + str(target)]
+    lines += ["%s=%s" % (key, entry[key]) for key in KEEP if key in entry]
+    menu = data() / "applications"
+    menu.mkdir(parents=True, exist_ok=True)
+    (menu / (PREFIX + ident + ".desktop")).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return ident
+
+
+def remove(ident):
+    for app in installed():
+        if app["id"] != ident:
+            continue
+        # удаляем только своё: файл из ~/Applications и значок из своей папки
+        for path, home in ((app["file"], store()), (app["icon"], data() / "arven-appimage")):
+            if path and Path(path).parent == home:
+                Path(path).unlink(missing_ok=True)
+        (data() / "applications" / (PREFIX + ident + ".desktop")).unlink(missing_ok=True)
+        return True
+    return False
+
+
+def info(file):
+    name = guess_name(file)
+    return {"name": name, "file": str(file), "ok": bool(kind(file)),
+            "size": round(os.path.getsize(file) / 1048576) if os.path.isfile(file) else 0,
+            "update": any(app["id"] == slug(name) for app in installed())}
+
+
+def run(file):
+    path = Path(file).resolve()
+    if not kind(path):
+        raise ValueError("это не AppImage")
+    path.chmod(path.stat().st_mode | 0o755)
+    subprocess.Popen([str(path)], start_new_session=True)
+
+
+def window(file=""):
+    os.execvpe("quickshell", ["quickshell", "-p", str(ROOT / "appimage-ui")],
+               dict(os.environ, ARVEN_APPIMAGE=file, ARVEN_DIR=str(ROOT)))
+
+
+def main(args):
+    if not args:
+        window()
+    command, rest = args[0], args[1:]
+    if command == "list":
+        print(json.dumps(installed(), ensure_ascii=False))
+    elif len(rest) != 1:
+        sys.exit(__doc__)
+    elif command == "open":
+        window(str(Path(rest[0]).resolve()))
+    elif command == "info":
+        print(json.dumps(info(rest[0]), ensure_ascii=False))
+    elif command == "install":
+        install(rest[0])
+    elif command == "run":
+        run(rest[0])
+    elif command == "remove":
+        if not remove(rest[0]):
+            sys.exit("такой программы нет")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (OSError, ValueError) as error:
+        sys.exit("не получилось: %s" % error)
