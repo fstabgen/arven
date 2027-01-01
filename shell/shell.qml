@@ -85,6 +85,7 @@ ShellRoot {
         onSession: name => curtain.run(name)
     }
 
+    PolkitDialog {}
     Curtain { id: curtain; shell: app }
     Clipboard { id: clipboard; shell: app }
     Notifications { id: notifications; shell: app }

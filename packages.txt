@@ -3,6 +3,7 @@ quickshell
 awww
 kitty
 zsh
+polkit
 zsh-autosuggestions
 zsh-syntax-highlighting
 fastfetch
