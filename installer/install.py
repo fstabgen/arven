@@ -371,6 +371,8 @@ class Install:
                  "python", "fastfetch", "pipewire", "pipewire-pulse", "pipewire-alsa", "wireplumber",
                  "zram-generator", "noto-fonts", "noto-fonts-emoji", "ttf-jetbrains-mono", "terminus-font",
                  "bash-completion"] + ucode() + gpu()
+        if self.p.desktop == "Arven Desktop":
+            found.append("zsh")          # нужна уже при создании пользователя
         if self.p.loader == "grub":
             found.append("grub")
         if not self.p.bios:
@@ -417,7 +419,8 @@ class Install:
 
     def users(self):
         p = self.p
-        self.chroot("useradd", "-m", "-G", "wheel", "-s", "/bin/bash", p.user)
+        shell = "/usr/bin/zsh" if p.desktop == "Arven Desktop" else "/bin/bash"
+        self.chroot("useradd", "-m", "-G", "wheel", "-s", shell, p.user)
         for name, password in (("root", p.passwords["root"]), (p.user, p.passwords["user"])):
             flags = ["-e"] if isinstance(password, Hashed) else []
             self.chroot("chpasswd", *flags, input="%s:%s\n" % (name, password))
@@ -451,6 +454,12 @@ class Install:
             # иначе первое же обновление предложит «вернуться» на stable
             self.write(self.home + "/.config/arven/channel", "main\n")
             self.own(self.home + "/.config")
+        # без .zshrc первый вход с консоли начался бы с мастера настройки zsh
+        rc = self.home + "/.zshrc"
+        if self.p.desktop == "Arven Desktop" and not (self.r.real and os.path.exists(MNT + rc)):
+            with open(os.path.join(self.p.source, "defaults", "zshrc"), encoding="utf-8") as file:
+                self.write(rc, file.read())
+            self.own(rc)
         config = self.home + "/.config/arven/settings.json"
         # город из простой установки нужен погоде в «Пуске». свои настройки на сохранённом /home не трогаем
         if self.p.city and self.p.desktop == "Arven Desktop" and not (self.r.real and os.path.exists(MNT + config)):

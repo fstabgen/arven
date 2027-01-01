@@ -3,6 +3,9 @@ quickshell
 awww
 kitty
 zsh
+zsh-autosuggestions
+zsh-syntax-highlighting
+fastfetch
 firefox
 swaylock
 swayidle

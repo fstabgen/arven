@@ -460,12 +460,19 @@ def write(path, text):
     temp.replace(path)
 
 
+# прежний стартовый zshrc: если его никто не правил, меняем на новый
+OLD_ZSHRC = "433fa3966d0640ea83c7c450671639e3d1db549ce2189e61043701ea4d4e2b1a"
+
+
 def seed():
     """Кладёт стартовые конфиги терминала и zsh, только если своих ещё нет."""
     for name, target in (("kitty.conf", CONFIG.parent / "kitty" / "kitty.conf"), ("zshrc", Path.home() / ".zshrc")):
         if not target.exists() and not target.is_symlink():
             target.parent.mkdir(parents=True, exist_ok=True)
             write(target, (ROOT / "defaults" / name).read_text(encoding="utf-8"))
+    rc = Path.home() / ".zshrc"
+    if rc.is_file() and not rc.is_symlink() and hashlib.sha256(rc.read_bytes()).hexdigest() == OLD_ZSHRC:
+        write(rc, (ROOT / "defaults" / "zshrc").read_text(encoding="utf-8"))
 
 
 def cursor_input(desk):

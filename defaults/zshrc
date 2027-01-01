@@ -1,14 +1,57 @@
 # zsh в Arven. файл копируется один раз, дальше он твой
+
+typeset -U path
+path=("$HOME/.local/bin" "$HOME/.cargo/bin" $path)
+
+# история общая для всех окон и без повторов
 HISTFILE=~/.zsh_history
-HISTSIZE=5000
-SAVEHIST=5000
-setopt hist_ignore_dups share_history
+HISTSIZE=10000
+SAVEHIST=10000
+setopt share_history hist_ignore_all_dups auto_cd
+
 bindkey -e
 bindkey '^[[H' beginning-of-line '^[[F' end-of-line '^[[3~' delete-char
 bindkey '^[[1;5C' forward-word '^[[1;5D' backward-word
 autoload -Uz compinit && compinit
 zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
+
 alias ls='ls --color=auto'
+alias ll='ls -lh'
+alias la='ls -lAh'
 alias grep='grep --color=auto'
-PROMPT='%B%F{green}➜%f  %F{cyan}%1~%f%b '
-[[ -n $KITTY_WINDOW_ID ]] && command -v fastfetch >/dev/null && fastfetch
+alias g='git' gst='git status' ga='git add' gc='git commit' gco='git checkout' gd='git diff' gl='git pull' gp='git push'
+
+# после cd сразу список файлов (только на экране, не внутри $(...))
+chpwd() { [[ -o interactive && -t 1 ]] && ls }
+
+# приглашение: стрелка, папка и ветка git; красная стрелка после ошибки, ✗ при правках
+autoload -Uz vcs_info add-zsh-hook
+zstyle ':vcs_info:*' enable git
+zstyle ':vcs_info:git:*' check-for-changes true
+zstyle ':vcs_info:git:*' unstagedstr ' ✗'
+zstyle ':vcs_info:git:*' stagedstr ' +'
+zstyle ':vcs_info:git:*' formats ' %%B%%F{blue}git:(%%F{red}%b%%F{blue})%%F{yellow}%u%c%%f%%b'
+zstyle ':vcs_info:git:*' actionformats ' %%B%%F{blue}git:(%%F{red}%b|%a%%F{blue})%%F{yellow}%u%c%%f%%b'
+add-zsh-hook precmd vcs_info
+setopt prompt_subst
+PROMPT='%B%(?:%F{green}:%F{red})➜%f  %F{cyan}%1~%f%b${vcs_info_msg_0_} '
+
+# fastfetch с цветом из обоев
+fetch() {
+    local accent colors=()
+    accent=$(grep -oP '"accent": *"\K#[0-9a-fA-F]{6}' "${XDG_CONFIG_HOME:-$HOME/.config}/arven/colors.json" 2>/dev/null)
+    if [[ -n $accent ]]; then
+        # fastfetch ждёт цвет кодом терминала, а не #rrggbb
+        accent="38;2;$((16#${accent[2,3]}));$((16#${accent[4,5]}));$((16#${accent[6,7]}))"
+        colors=(--color-keys "$accent" --color-title "$accent")
+    fi
+    fastfetch $colors "$@"
+}
+[[ -o interactive && -n $KITTY_WINDOW_ID ]] && command -v fastfetch >/dev/null && fetch
+
+# подсказки из истории и подсветка команд; подсветка должна подключаться последней
+for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
+    [[ -r /usr/share/zsh/plugins/$plugin/$plugin.zsh ]] && source /usr/share/zsh/plugins/$plugin/$plugin.zsh
+done
+unset plugin

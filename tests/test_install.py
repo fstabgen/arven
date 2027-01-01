@@ -48,6 +48,12 @@ class Engine(unittest.TestCase):
         # временный sudo без пароля убирается
         self.assertIn("rm -f /mnt/etc/sudoers.d/99-arven-install", log)
 
+    def test_login_shell_is_zsh_for_arven_only(self):
+        for desktop, shell in (("Arven Desktop", "/usr/bin/zsh"), ("KDE Plasma", "/bin/bash")):
+            job = make(desktop=desktop)
+            job.users()
+            self.assertIn("-s %s " % shell, Path(job.r.log_path).read_text())
+
     def test_bios_uses_grub_on_the_root_disk(self):
         state, log = run(make(bios=True, loader="grub"))
         self.assertIsNone(state["error"])
