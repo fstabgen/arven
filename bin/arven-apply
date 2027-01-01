@@ -544,14 +544,16 @@ def apps_menu():
           "[Desktop Entry]\nType=Application\nName=Установить AppImage\nNoDisplay=true\n"
           f'Exec="{ROOT / "bin" / "arven-appimage"}" open %f\n'
           f"Terminal=false\nMimeType={';'.join(APPIMAGE_TYPES)};\n")
-    # двойной щелчок по AppImage; уже выбранную пользователем программу не меняем
+    # двойной щелчок по AppImage; уже выбранную пользователем программу не меняем.
+    # спрашиваем и назначаем через gio, как файловый менеджер: xdg-mime находит наш ярлык сам
+    # и считает его назначенным, а файловый менеджер — нет
     for mime in APPIMAGE_TYPES:
         try:
-            chosen = subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True,
-                                    text=True, timeout=10, check=False).stdout.strip()
-            if not chosen:
-                subprocess.run(["xdg-mime", "default", "arven-open-appimage.desktop", mime],
-                               timeout=10, check=False)
+            found = subprocess.run(["gio", "mime", mime], capture_output=True, text=True, timeout=10,
+                                   check=False, env=dict(os.environ, LC_ALL="C.UTF-8")).stdout
+            if "Default application for" not in found:
+                subprocess.run(["gio", "mime", mime, "arven-open-appimage.desktop"], timeout=10,
+                               check=False, stdout=subprocess.DEVNULL)
         except (OSError, subprocess.TimeoutExpired):
             break
 
