@@ -138,7 +138,8 @@ ShellRoot {
 
     IpcHandler {
         target: "overview"
-        function show(): void { app.openMenu = null; overview.show() }
+        // не show: quickshell принимает это слово за свою подкоманду «ipc show»
+        function open(): void { app.openMenu = null; overview.show() }
         function commit(): void { overview.commit() }
     }
 

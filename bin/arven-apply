@@ -357,7 +357,7 @@ def build(s):
     # нажали — показать, отпустили — перейти. имена разные, иначе команда у них была бы общая.
     # release-бинды Wayfire разбирает после обычных, поэтому первый не блокирует второй
     overview = "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call overview "
-    fixed["overview"] = ("binding", one_line(keys["overview"]), one_line(overview + "show"))
+    fixed["overview"] = ("binding", one_line(keys["overview"]), one_line(overview + "open"))
     fixed["overview_go"] = ("release_binding", one_line(keys["overview"]), one_line(overview + "commit"))
     fixed["server"] = ("binding", one_line(keys["server"]),
                        one_line(shlex.quote(str(ROOT / "bin" / "arven-server"))))
