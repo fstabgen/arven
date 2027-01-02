@@ -1,0 +1,7 @@
+[terminal]
+vt = 1
+
+[default_session]
+# подписи на одном языке: без этого часть на русском, часть на английском и транслитом
+command = "env LC_ALL=en_US.UTF-8 tuigreet --time --remember --asterisks --greeting 'a r v e n' --greet-align center --window-padding 1 --theme 'text=white;time=darkgray;border=darkgray;title=yellow;greet=yellow;prompt=white;input=yellow;action=darkgray;button=yellow' --cmd @HOME@/.local/share/arven/bin/arven-session"
+user = "greeter"

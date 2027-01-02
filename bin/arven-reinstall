@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Возвращает конфиги Arven и вход в него. Пакеты и систему не трогает, сеть не нужна.
+#
+#   arven-reinstall          спросить и переустановить
+#   arven-reinstall --gui    без вопросов; пароль sudo читается со входа
+#
+# коды для окна обновлений: 3 — нужен пароль, 4 — пароль не подошёл
+set -euo pipefail
+
+mode="${1:-}"
+src="$(dirname "$(dirname "$(readlink -f "$0")")")"
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/arven"
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+backup="${XDG_STATE_HOME:-$HOME/.local/state}/arven/backup/$(date +%Y-%m-%d_%H-%M-%S)"
+user="$(id -un)"
+
+((EUID)) || { echo "Запускай от своего пользователя, без sudo." >&2; exit 2; }
+[[ -x $dir/bin/arven-apply ]] || { echo "Arven не установлен в $dir. Сначала arven-update." >&2; exit 1; }
+
+step() { if [[ $mode == --gui ]]; then echo "progress=$1 $2"; fi; }
+
+# пароль проверяем до того, как что-то менять
+password=""
+if [[ $mode == --gui ]]; then
+    IFS= read -r password || exit 3
+    [[ -n $password ]] || exit 3
+    printf '%s\n' "$password" | sudo -S -k -p '' true 2>/dev/null || exit 4
+else
+    echo "Конфиги Arven, kitty и zsh вернутся к стандартным. Старые сохранятся в копии."
+    read -rp "Продолжить? [y/N] " answer
+    [[ $answer == [yYдД]* ]] || exit 0
+    sudo -v
+fi
+root() {
+    if [[ $mode == --gui ]]; then
+        printf '%s\n' "$password" | sudo -S -k -p '' "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+step 10 35
+# переносим, а не копируем: так и символическая ссылка не будет переписана насквозь
+keep() {
+    if [[ -e $1 || -L $1 ]]; then
+        mkdir -p "$backup"
+        mv "$1" "$backup/$2"
+    fi
+}
+keep "$HOME/.zshrc" zshrc
+keep "$config/kitty/kitty.conf" kitty.conf
+keep "$config/arven/settings.json" settings.json
+# иначе цвета обоев не попадут в новый kitty.conf
+rm -f "$config/arven/colors.json" "$config/arven/kitty-colors.conf"
+
+step 40 65
+echo "ставлю стандартные конфиги…"
+"$dir/bin/arven-apply"
+
+step 70 95
+echo "чиню вход…"
+if [[ $(getent passwd "$user" | cut -d: -f7) != */zsh ]]; then
+    if [[ -x /usr/bin/zsh ]]; then
+        root usermod -s /usr/bin/zsh "$user"
+        echo "оболочка входа: zsh"
+    else
+        echo "zsh не установлен, оболочку не меняю: sudo pacman -S zsh" >&2
+    fi
+fi
+root install -Dm755 "$src/defaults/arven-session.sh" /usr/local/bin/arven-session
+root install -Dm644 "$src/defaults/arven.desktop" /usr/share/wayland-sessions/arven.desktop
+
+# экран входа не переключаем: настраиваем greetd, только если он и есть
+if systemctl is-enabled -q greetd 2>/dev/null; then
+    temp="$(mktemp)"
+    trap 'rm -f "$temp"' EXIT
+    sed "s|@HOME@|$HOME|g" "$src/defaults/greetd.toml" >"$temp"
+    if [[ -f /etc/greetd/config.toml ]]; then
+        root cp /etc/greetd/config.toml "/etc/greetd/config.toml.${backup##*/}.bak"
+    fi
+    root install -Dm644 "$temp" /etc/greetd/config.toml
+else
+    echo "greetd не включён: в своём экране входа выбери «Arven Desktop»."
+fi
+unset password
+
+step 100 100
+if [[ -d $backup ]]; then echo "старые конфиги: $backup"; fi
+echo "Готово. Перезагрузись."

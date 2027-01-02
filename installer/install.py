@@ -501,20 +501,19 @@ class Install:
             self.chroot("systemctl", "enable", name)
         if self.item.login != "greetd":
             return
-        options = "--time --remember"
-        program = "tuigreet"
         if self.p.desktop == "Arven Desktop":
-            command = self.home + "/.local/share/arven/bin/arven-session"
-            # подписи на одном языке: без этого часть на русском, часть на английском и транслитом
-            program = "env LC_ALL=en_US.UTF-8 tuigreet"
-            options += (" --asterisks --greeting 'a r v e n' --greet-align center --window-padding 1"
-                        " --theme 'text=white;time=darkgray;border=darkgray;title=yellow;greet=yellow;"
-                        "prompt=white;input=yellow;action=darkgray;button=yellow'")
-        else:
-            command = {"Hyprland": "start-hyprland", "Niri": "niri-session", "Mango": "mango"}[self.p.wm or self.p.desktop]
-            options += " --remember-session --sessions /usr/share/wayland-sessions"
+            # те же файлы ставит arven-reinstall
+            def default(name):
+                with open(os.path.join(self.p.source, "defaults", name), encoding="utf-8") as file:
+                    return file.read()
+            self.write("/usr/local/bin/arven-session", default("arven-session.sh"), mode=0o755)
+            self.write("/usr/share/wayland-sessions/arven.desktop", default("arven.desktop"))
+            self.write("/etc/greetd/config.toml", default("greetd.toml").replace("@HOME@", self.home))
+            return
+        command = {"Hyprland": "start-hyprland", "Niri": "niri-session", "Mango": "mango"}[self.p.wm or self.p.desktop]
+        options = "--time --remember --remember-session --sessions /usr/share/wayland-sessions"
         self.write("/etc/greetd/config.toml", '[terminal]\nvt = 1\n\n[default_session]\n'
-                   'command = "%s %s --cmd %s"\nuser = "greeter"\n' % (program, options, command))
+                   'command = "tuigreet %s --cmd %s"\nuser = "greeter"\n' % (options, command))
 
     def aur_helper(self):
         package = next(pkg for name, pkg, _ in sw.AUR_HELPERS if name == self.p.aur)

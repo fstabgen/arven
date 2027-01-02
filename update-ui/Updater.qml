@@ -154,6 +154,21 @@ Item {
         })
     }
 
+    // конфиги и вход заново; программы и система остаются как есть
+    function reinstall(password) {
+        begin()
+        run([root + "/bin/arven-reinstall", "--gui"], password, code => {
+            if (code === 3 || code === 4) {
+                filling = false
+                ask(code === 4 ? "Неверный пароль. Попробуйте ещё раз:"
+                    : "Конфиги вернутся к стандартным, старые сохранятся в копии. Введите пароль:", reinstall)
+                return
+            }
+            if (code === 0) finish(true)
+            else fail("Не получилось: " + page.errorText)
+        })
+    }
+
     function press() {
         if (wantsReboot) reboot.running = true
         else if (level !== "" && !updated) start()
@@ -326,17 +341,21 @@ Item {
             }
         }
     }
-    // ветка обновлений — в правом углу под вкладками
-    // ветка обновлений — в правом углу под вкладками
+    // ветка обновлений — в правом углу под вкладками; reinstall нужен и без сети
     Drop {
-        visible: page.tab === 0 && page.channel !== ""
+        visible: page.tab === 0
         enabled: !page.busy
         opacity: 1 - flood.amount
         Layout.alignment: Qt.AlignRight
         z: 2
-        options: ["stable", "main"]
-        value: page.channel
-        onPicked: name => { page.updated = false; page.setChannel(name) }
+        options: ["stable", "main", "reinstall"]
+        value: page.channel || "ветка"
+        onPicked: name => {
+            page.updated = false
+            // пустой пароль: скрипт вернёт код 3, и окно спросит настоящий
+            if (name === "reinstall") page.reinstall("")
+            else page.setChannel(name)
+        }
     }
 
     Store {

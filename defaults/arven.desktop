@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Arven Desktop
+Comment=Рабочий стол Arven
+Exec=/usr/local/bin/arven-session
+DesktopNames=Arven;wlroots
