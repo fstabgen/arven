@@ -23,6 +23,32 @@ PanelWindow {
     readonly property int size: shell.dockHeight
     readonly property var items: Dock.items(shell.settings.panel.pinned, Array.from(ToplevelManager.toplevels.values),
                                             name => DesktopEntries.heuristicLookup(name))
+    property string dragKey: ""
+    property var dropAt: null
+
+    function pinnedSlots() {
+        const list = []
+        for (let i = 0; i < row.children.length; i++) {
+            const child = row.children[i]
+            if (child.isPinnedItem) list.push({ pinned: true, pinId: child.pinId, x: child.x, width: child.width })
+        }
+        return list
+    }
+    function updateDrop(x) {
+        dropAt = Dock.nearest(pinnedSlots(), x)
+    }
+    function finishDrag(key) {
+        if (dropAt && dropAt.key !== key && key !== "") {
+            const next = Dock.reorder(shell.settings.panel.pinned, key, dropAt.key, dropAt.after)
+            shell.save(s => { s.panel.pinned = next })
+        }
+        dropAt = null
+        dragKey = ""
+    }
+    function cancelDrag() {
+        dropAt = null
+        dragKey = ""
+    }
 
     anchors { left: true; right: true; bottom: true }
     implicitHeight: size + 8
@@ -95,10 +121,16 @@ PanelWindow {
                     id: app
                     required property var modelData
                     readonly property bool active: modelData.windows.some(window => window.activated)
+                    readonly property bool isPinnedItem: modelData.pinned === true
+                    readonly property string pinId: modelData.pinId || modelData.key || ""
+                    readonly property var tipInfo: Dock.tooltip(modelData)
+                    property bool dragMoved: false
+                    property real pressX: 0
                     width: dock.size - 12
                     height: width
                     radius: 12
                     color: area.containsMouse ? Style.hover : active ? Style.card : "transparent"
+                    opacity: dock.dragKey === pinId ? 0.55 : 1
                     IconImage {
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: -2
@@ -120,12 +152,56 @@ PanelWindow {
                         id: area
                         anchors.fill: parent
                         hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        onPressed: mouse => {
+                            if (mouse.button === Qt.LeftButton) { app.dragMoved = false; app.pressX = mouse.x }
+                        }
+                        onPositionChanged: mouse => {
+                            if (!area.pressed || !app.isPinnedItem || mouse.buttons !== Qt.LeftButton) return
+                            if (!app.dragMoved && Math.abs(mouse.x - app.pressX) < 8) return
+                            if (!app.dragMoved) {
+                                app.dragMoved = true
+                                dock.dragKey = app.pinId
+                                tipTimer.stop()
+                                tip.open = false
+                            }
+                            if (dock.dragKey === app.pinId)
+                                dock.updateDrop(area.mapToItem(row, mouse.x, mouse.y).x)
+                        }
+                        onReleased: if (app.dragMoved) dock.finishDrag(app.pinId)
+                        onCanceled: if (app.dragMoved) { dock.cancelDrag(); app.dragMoved = false }
+                        onContainsMouseChanged: {
+                            if (containsMouse) tipTimer.restart()
+                            else { tipTimer.stop(); tip.open = false }
+                        }
                         onClicked: mouse => {
+                            if (app.dragMoved) { app.dragMoved = false; return }
+                            tipTimer.stop()
+                            tip.open = false
+                            if (mouse.button === Qt.RightButton) { dock.shell.toggleMenu(app); return }
                             // средней кнопкой — ещё одно окно
                             if (mouse.button === Qt.MiddleButton) { if (app.modelData.entry) app.modelData.entry.execute() }
                             else dock.press(app.modelData)
                         }
+                    }
+                    Timer { id: tipTimer; interval: 450; onTriggered: tip.open = true }
+                    AppTip {
+                        id: tip
+                        owner: app
+                        below: false
+                        heading: app.tipInfo.heading
+                        details: app.tipInfo.details
+                    }
+                    AppMenu {
+                        shell: dock.shell
+                        owner: app
+                        entry: app.modelData.entry || null
+                        windows: app.modelData.windows || []
+                        pinKey: app.pinId
+                        pinned: app.isPinnedItem
+                        below: false
+                        open: dock.shell.openMenu === app
+                        onDismissed: dock.shell.closeMenu(app)
                     }
                 }
             }
@@ -158,6 +234,17 @@ PanelWindow {
                     onClicked: dock.shell.openLauncher()
                 }
             }
+        }
+        // куда встанет перетаскиваемый значок
+        Rectangle {
+            visible: dock.dragKey !== "" && dock.dropAt !== null
+            x: row.x + (dock.dropAt ? (dock.dropAt.after ? dock.dropAt.x + dock.dropAt.width + 1 : dock.dropAt.x - 2) : 0)
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3
+            height: dock.size - 18
+            radius: 2
+            color: Style.accent
+            z: 20
         }
     }
 }

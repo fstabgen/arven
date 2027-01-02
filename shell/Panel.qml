@@ -10,6 +10,7 @@ import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import QtQuick.Shapes
 import "ui"
+import "js/Dock.js" as Dock
 
 PanelWindow {
     id: panel
@@ -77,8 +78,12 @@ PanelWindow {
         property bool active: false
         property color base: Style.card
         readonly property color ink: active ? Style.onAccent : Style.text
+        readonly property alias containsMouse: area.containsMouse
         signal clicked(var mouse)
         signal wheel(var wheel)
+        signal pressAt(var mouse)
+        signal dragTo(var mouse)
+        signal releaseAt(var mouse)
 
         implicitWidth: panel.chip
         implicitHeight: panel.chip
@@ -103,6 +108,10 @@ PanelWindow {
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: mouse => pill.clicked(mouse)
             onWheel: wheel => pill.wheel(wheel)
+            onPressed: mouse => pill.pressAt(mouse)
+            onPositionChanged: mouse => { if (area.pressed) pill.dragTo(mouse) }
+            onReleased: mouse => pill.releaseAt(mouse)
+            onCanceled: pill.releaseAt(null)
         }
     }
 
@@ -206,67 +215,134 @@ PanelWindow {
     // закреплённые программы
     Component {
         id: apps
-        Row {
-            id: row
-            spacing: 4
-            // сначала закреплённые, потом остальные открытые; одна программа — один значок
-            readonly property var items: {
-                const found = [], byKey = {}
-                function add(id) {
-                    const entry = DesktopEntries.heuristicLookup(id)
-                    const key = entry ? entry.id : id
-                    if (!byKey[key]) {
-                        byKey[key] = { id: id, entry: entry, windows: [] }
-                        found.push(byKey[key])
+        Item {
+            implicitWidth: row.implicitWidth
+            implicitHeight: row.implicitHeight
+            Row {
+                id: row
+                spacing: 4
+                property string dragKey: ""
+                property var dropAt: null
+                // сначала закреплённые, потом остальные открытые; одна программа — один значок
+                readonly property var items: Dock.items(panel.options.pinned, Array.from(ToplevelManager.toplevels.values),
+                                                       name => DesktopEntries.heuristicLookup(name))
+                function pinnedSlots() {
+                    const list = []
+                    for (let i = 0; i < row.children.length; i++) {
+                        const child = row.children[i]
+                        if (child.isPinnedItem) list.push({ pinned: true, pinId: child.pinId, x: child.x, width: child.width })
                     }
-                    return byKey[key]
+                    return list
                 }
-                for (const id of panel.options.pinned) add(id)
-                for (const window of ToplevelManager.toplevels.values) add(window.appId).windows.push(window)
-                return found.filter(item => item.entry || item.windows.length)
-            }
-            Repeater {
-                model: row.items
-                Pill {
-                    id: task
-                    required property var modelData
-                    readonly property var windows: modelData.windows
-                    readonly property bool focused: windows.some(window => window.activated)
-                    implicitWidth: focused ? panel.chip + 16 : panel.chip
-                    base: focused ? Style.soft : "transparent"
-                    onClicked: mouse => {
-                        const at = windows.findIndex(window => window.activated)
-                        if (mouse.button === Qt.MiddleButton) {
-                            if (windows.length) windows[Math.max(0, at)].close()
-                        } else if (mouse.button !== Qt.LeftButton) return
-                        else if (!windows.length) modelData.entry.execute()
-                        else if (at >= 0 && windows.length === 1) windows[0].minimized = true
-                        else {
-                            const next = windows[(at + 1) % windows.length]
-                            next.minimized = false
-                            next.activate()
+                function updateDrop(x) {
+                    dropAt = Dock.nearest(pinnedSlots(), x)
+                }
+                function finishDrag(key) {
+                    if (dropAt && dropAt.key !== key && key !== "") {
+                        const next = Dock.reorder(panel.shell.settings.panel.pinned, key, dropAt.key, dropAt.after)
+                        panel.shell.save(s => { s.panel.pinned = next })
+                    }
+                    dropAt = null
+                    dragKey = ""
+                }
+                Repeater {
+                    model: row.items
+                    Pill {
+                        id: task
+                        required property var modelData
+                        readonly property var windows: modelData.windows
+                        readonly property bool focused: windows.some(window => window.activated)
+                        readonly property bool isPinnedItem: modelData.pinned === true
+                        readonly property string pinId: modelData.pinId || modelData.key || ""
+                        readonly property var pinInfo: ({ heading: Dock.tooltip(modelData).heading, details: Dock.tooltip(modelData).details })
+                        property bool dragMoved: false
+                        property real pressX: 0
+                        implicitWidth: focused ? panel.chip + 16 : panel.chip
+                        base: focused ? Style.soft : "transparent"
+                        onPressAt: mouse => { if (mouse && mouse.button === Qt.LeftButton) { dragMoved = false; pressX = mouse.x } }
+                        onDragTo: mouse => {
+                            if (!isPinnedItem || !mouse || mouse.buttons !== Qt.LeftButton) return
+                            if (!dragMoved && Math.abs(mouse.x - pressX) < 8) return
+                            if (!dragMoved) { dragMoved = true; row.dragKey = pinId; tipTimer.stop(); tip.open = false }
+                            if (row.dragKey === pinId)
+                                row.updateDrop(task.mapToItem(row, mouse.x, mouse.y).x)
                         }
-                    }
-                    IconImage {
-                        anchors.centerIn: parent
-                        implicitSize: 20
-                        source: Quickshell.iconPath(task.modelData.entry ? task.modelData.entry.icon : task.modelData.id,
-                                                    "application-x-executable")
-                    }
-                    Row {
-                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 1 }
-                        spacing: 2
-                        Repeater {
-                            model: Math.min(task.windows.length, 3)
-                            Rectangle {
-                                width: task.focused && task.windows.length === 1 ? 14 : 4
-                                height: 3
-                                radius: 2
-                                color: task.focused ? Style.accent : Style.muted
+                        onReleaseAt: mouse => {
+                            if (!dragMoved) return
+                            if (mouse) row.finishDrag(pinId)
+                            else { dragMoved = false; row.dropAt = null; row.dragKey = "" }
+                        }
+                        onContainsMouseChanged: {
+                            if (containsMouse) tipTimer.restart()
+                            else { tipTimer.stop(); tip.open = false }
+                        }
+                        onClicked: mouse => {
+                            if (dragMoved) { dragMoved = false; return }
+                            tipTimer.stop(); tip.open = false
+                            if (mouse.button === Qt.RightButton) { panel.shell.toggleMenu(task); return }
+                            const at = windows.findIndex(window => window.activated)
+                            if (mouse.button === Qt.MiddleButton) {
+                                if (windows.length) windows[Math.max(0, at)].close()
+                            } else if (mouse.button !== Qt.LeftButton) return
+                            else if (!windows.length) modelData.entry.execute()
+                            else if (at >= 0 && windows.length === 1) windows[0].minimized = true
+                            else {
+                                const next = windows[(at + 1) % windows.length]
+                                next.minimized = false
+                                next.activate()
                             }
                         }
+                        opacity: row.dragKey === pinId ? 0.55 : 1
+                        IconImage {
+                            anchors.centerIn: parent
+                            implicitSize: 20
+                            source: Quickshell.iconPath(task.modelData.entry ? task.modelData.entry.icon : task.modelData.key,
+                                                        "application-x-executable")
+                        }
+                        Row {
+                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 1 }
+                            spacing: 2
+                            Repeater {
+                                model: Math.min(task.windows.length, 3)
+                                Rectangle {
+                                    width: task.focused && task.windows.length === 1 ? 14 : 4
+                                    height: 3
+                                    radius: 2
+                                    color: task.focused ? Style.accent : Style.muted
+                                }
+                            }
+                        }
+                        Timer { id: tipTimer; interval: 450; onTriggered: tip.open = true }
+                        AppTip {
+                            id: tip
+                            owner: task
+                            below: panel.top
+                            heading: task.pinInfo.heading
+                            details: task.pinInfo.details
+                        }
+                        AppMenu {
+                            shell: panel.shell
+                            owner: task
+                            entry: task.modelData.entry || null
+                            windows: task.windows
+                            pinKey: task.pinId
+                            pinned: task.isPinnedItem
+                            below: panel.top
+                            open: panel.shell.openMenu === task
+                            onDismissed: panel.shell.closeMenu(task)
+                        }
                     }
                 }
+            }
+            Rectangle {
+                visible: row.dragKey !== "" && row.dropAt !== null
+                x: row.dropAt ? (row.dropAt.after ? row.dropAt.x + row.dropAt.width + 1 : row.dropAt.x - 2) : 0
+                y: 4
+                width: 3
+                height: parent.height - 8
+                radius: 2
+                color: Style.accent
+                z: 10
             }
         }
     }
@@ -381,12 +457,13 @@ PanelWindow {
 
     Component {
         id: clock
-        // время в акцентной капсуле, дата рядом
-        Rectangle {
+        // время в акцентной капсуле, дата рядом; щелчок открывает календарь
+        Pill {
+            id: clockChip
+            readonly property bool open: panel.shell.openMenu === clockChip
             implicitWidth: line.implicitWidth + 16
-            implicitHeight: panel.chip
-            radius: height / 2
-            color: panel.glass(Style.card)
+            base: Style.card
+            onClicked: mouse => { if (mouse.button === Qt.LeftButton) panel.shell.toggleMenu(clockChip) }
             Row {
                 id: line
                 x: 3
@@ -408,6 +485,15 @@ PanelWindow {
                 }
             }
             SystemClock { id: time; precision: SystemClock.Minutes }
+            PanelPopup {
+                owner: clockChip
+                below: panel.top
+                open: clockChip.open
+                onDismissed: panel.shell.closeMenu(clockChip)
+                body: Component {
+                    CalendarMenu { shell: panel.shell; onCloseRequested: panel.shell.closeMenu(clockChip) }
+                }
+            }
         }
     }
 

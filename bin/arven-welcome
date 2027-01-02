@@ -3,6 +3,7 @@
 #   arven-welcome           показать, если ещё не видели
 #   arven-welcome --again   показать снова
 dir=$(dirname "$(dirname "$(readlink -f "$0")")")
+export ARVEN_DIR="$dir"
 export ARVEN_MARK="${XDG_STATE_HOME:-$HOME/.local/state}/arven/welcomed"
 [ "$1" = --again ] || [ ! -e "$ARVEN_MARK" ] || exit 0
 exec quickshell -p "$dir/shell/welcome"

@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "keyboard": {
     "layouts": "us,ru",
     "switch": "grp:win_space_toggle"
@@ -53,6 +53,17 @@
     "enabled": true,
     "duration_ms": 150
   },
+  "sound": {
+    "events": true,
+    "volume": 70
+  },
+  "appearance": {
+    "icons": "Papirus-Dark",
+    "font": "Noto Sans"
+  },
+  "calendar": {
+    "events": []
+  },
   "apps": {
     "terminal": "kitty --single-instance",
     "launcher": "",
@@ -77,7 +88,18 @@
     "server": "<super> KEY_DELETE",
     "clipboard": "<super> KEY_V",
     "overview": "<super> KEY_GRAVE",
-    "screenshot_full": "<super> KEY_SYSRQ | <super> <shift> KEY_A"
+    "screenshot_full": "<super> KEY_SYSRQ | <super> <shift> KEY_A",
+    "vol_up": "KEY_VOLUMEUP",
+    "vol_down": "KEY_VOLUMEDOWN",
+    "mute": "KEY_MUTE",
+    "mic": "KEY_MICMUTE",
+    "light_up": "KEY_BRIGHTNESSUP",
+    "light_down": "KEY_BRIGHTNESSDOWN",
+    "play": "KEY_PLAYPAUSE | <super> <shift> KEY_SPACE",
+    "grid_left": "<super> KEY_LEFT",
+    "grid_right": "<super> KEY_RIGHT",
+    "grid_up": "<super> KEY_UP",
+    "grid_down": "<super> KEY_DOWN"
   },
   "displays": [],
   "night": {

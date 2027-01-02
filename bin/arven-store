@@ -3,7 +3,11 @@
 
     arven-store list              список для окна (JSON)
     arven-store install НАЗВАНИЕ  поставить из терминала, пароль спрашивает sudo
+    arven-store remove НАЗВАНИЕ   удалить программу
+    arven-store update            обновить систему, flatpak и пакеты AUR
     arven-store gui НАЗВАНИЕ      то же для окна: вопросы и ответы идут строками через stdin/stdout
+    arven-store gui remove НАЗВАНИЕ
+    arven-store gui update        обновить всё из окна
     arven-store info НАЗВАНИЕ     версия и размер пакета (JSON)
 """
 import codecs
@@ -47,6 +51,16 @@ ICONS = {
     "Timeshift": "timeshift", "KeePassXC": "keepassxc", "Bluetooth": "preferences-system-bluetooth",
     "микшер громкости": "pavucontrol", "qBittorrent": "qbittorrent", "Transmission": "transmission",
     "fastfetch": "utilities-terminal", "lazygit": "git", "Yume Nikki": "applications-games",
+    "LibreWolf": "librewolf", "LocalSend": "localsend", "LiquidLauncher": "liquidlauncher",
+    "Strawberry": "strawberry", "FreeTube": "freetube", "OpenJDK": "java",
+    "JetBrains Toolbox": "jetbrains-toolbox", "SQLiteBrowser": "sqlitebrowser",
+    "RustDesk": "rustdesk", "KDE Connect": "kdeconnect", "htop": "htop", "Mission Center": "mission-center",
+    "Prism Launcher": "prismlauncher", "EasyEffects": "easyeffects", "GitHub Desktop": "github-desktop",
+    "Ventoy": "ventoy", "Solaar": "solaar", "Wireshark": "wireshark", "Android Studio": "android-studio",
+    "Kodi": "kodi", "Kooha": "kooha", "Flameshot": "flameshot", "Bottles": "bottles",
+    "Qalculate!": "qalculate", "Anytype": "anytype", "GNOME Maps": "gnome-maps",
+    "Zoom": "zoom", "Teams for Linux": "teams-for-linux", "Flatseal": "com.github.tchx84.Flatseal",
+    "FileZilla": "filezilla",
 }
 
 
@@ -78,7 +92,7 @@ def listing():
     packages = lines("pacman", "-Qq")
     flatpaks = lines("flatpak", "list", "--app", "--columns=application")
     return [{"name": s.name, "cat": s.cat, "source": s.source, "about": s.about, "details": s.details, "packages": list(s.packages),
-             "icon": icon(s),
+             "icon": icon(s), "tags": list(sw.tags(s)),
              "installed": is_installed(s, packages, flatpaks)} for s in sw.SOFTWARE]
 
 
@@ -137,6 +151,34 @@ def install(soft):
     return True
 
 
+def remove(soft):
+    """Удаляет программу вместе с ненужными зависимостями."""
+    if soft.source == "flatpak":
+        run("sudo", "flatpak", "uninstall", "-y", *soft.packages)
+    elif soft.source in ("pacman", "aur"):
+        run("sudo", "pacman", "-Rns", "--", *soft.packages)
+    else:
+        # у программы с github в списке ссылка, а не имя пакета: ищем установленное по названию
+        names = {soft.name.lower(), soft.name.lower() + "-desktop", soft.name.lower() + "-bin"}
+        found = sorted(lines("pacman", "-Qq") & names)
+        if not found:
+            print("не нашёл установленный пакет для " + soft.name)
+            return False
+        run("sudo", "pacman", "-Rns", "--", *found)
+    return True
+
+
+def update_all():
+    """Обновляет систему, flatpak и пакеты из AUR, если помощник уже стоит."""
+    run("sudo", "pacman", "-Syu")
+    if shutil.which("flatpak"):
+        run("sudo", "flatpak", "update", "-y")
+    helper = next((name for name, _, _ in sw.AUR_HELPERS if shutil.which(name)), "")
+    if helper:
+        run(helper, "-Sua", *AUR_QUIET[helper])
+    return True
+
+
 # ---------- установка из окна ----------
 # обычная установка запускается в невидимом терминале: sudo, pacman и yay спрашивают как всегда,
 # а окно получает их вопросы и присылает ответы. пароль нигде не сохраняется.
@@ -189,7 +231,14 @@ def tell(**message):
         pass
 
 
-def gui(soft, command=None, quiet=1.0):
+def gui(soft, command=None, quiet=1.0, done=None, failed=None, icon_name="system-software-install"):
+    """Запускает действие в невидимом терминале и передаёт окну его вопросы.
+    done и failed — тексты уведомления после завершения; если не заданы, берутся по названию программы.
+    """
+    if done is None:
+        done = (soft.name + ": установлено") if soft else "готово"
+    if failed is None:
+        failed = (soft.name + ": установить не получилось") if soft else "не получилось"
     pid, master = pty.fork()
     if pid == 0:
         os.environ.update(ARVEN_STORE_GUI="1", SUDO_PROMPT=PASSWORD, TERM="dumb", PAGER="cat",
@@ -239,36 +288,40 @@ def gui(soft, command=None, quiet=1.0):
                 tell(t="ask", kind=kind, s="" if kind == "password" else text)
     ok = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
     tell(t="done", ok=ok)
-    if command is None:
-        lines("notify-send", "-a", "Arven Store", "-i", "system-software-install", "Arven Store",
-              soft.name + (": установлено" if ok else ": установить не получилось"))
+    lines("notify-send", "-a", "Arven Store", "-i", icon_name, "Arven Store", done if ok else failed)
     return 0 if ok else 1
 
 
-def main(argv):
-    if argv == ["list"]:
-        print(json.dumps(listing(), ensure_ascii=False))
-        return 0
-    if len(argv) != 2 or argv[0] not in ("install", "gui", "info"):
-        sys.exit(__doc__.strip())
-    soft = next((s for s in sw.SOFTWARE if s.name == argv[1]), None)
+def find(name):
+    soft = next((s for s in sw.SOFTWARE if s.name == name), None)
     if not soft:
-        sys.exit("нет такой программы: " + argv[1])
-    if argv[0] == "info":
-        print(json.dumps(info(soft), ensure_ascii=False))
-        return 0
-    if argv[0] == "gui":
-        return gui(soft)
+        sys.exit("нет такой программы: " + name)
+    return soft
+
+
+def terminal(action, soft=None):
+    """Действие из терминала: ошибки печатаются, окно ждёт Enter."""
     code = 0
     try:
-        if install(soft):
-            print("\nготово: " + soft.name)
-            if soft.name in HINTS:
-                print(HINTS[soft.name])
-        else:
-            code = 1
+        if action == "install":
+            if install(soft):
+                print("\nготово: " + soft.name)
+                if soft.name in HINTS:
+                    print(HINTS[soft.name])
+            else:
+                code = 1
+        elif action == "remove":
+            if remove(soft):
+                print("\nудалено: " + soft.name)
+            else:
+                code = 1
+        elif update_all():
+            print("\nготово: система обновлена")
     except (subprocess.CalledProcessError, OSError):
-        print("\nне получилось. если пакет не скачался (404), сначала обновите систему: sudo pacman -Syu")
+        if action == "install":
+            print("\nне получилось. если пакет не скачался (404), сначала обновите систему: sudo pacman -Syu")
+        else:
+            print("\nне получилось")
         code = 1
     except (KeyboardInterrupt, EOFError):
         print("\nотменено")
@@ -279,6 +332,37 @@ def main(argv):
         except (KeyboardInterrupt, EOFError):
             pass
     return code
+
+
+def main(argv):
+    if argv == ["list"]:
+        print(json.dumps(listing(), ensure_ascii=False))
+        return 0
+    here = [sys.executable, str(Path(__file__).resolve())]
+    if argv and argv[0] == "gui":
+        rest = argv[1:]
+        if rest == ["update"]:
+            return gui(None, here + ["update"], done="система обновлена", failed="обновить не получилось",
+                       icon_name="system-software-update")
+        if len(rest) == 2 and rest[0] == "remove":
+            soft = find(rest[1])
+            return gui(soft, here + ["remove", soft.name], done=soft.name + ": удалено",
+                       failed=soft.name + ": удалить не получилось", icon_name="system-software-remove")
+        if len(rest) == 1:
+            soft = find(rest[0])
+            return gui(soft, here + ["install", soft.name])
+        sys.exit(__doc__.strip())
+    if not argv:
+        sys.exit(__doc__.strip())
+    if argv == ["update"]:
+        return terminal("update")
+    if len(argv) != 2 or argv[0] not in ("install", "remove", "info"):
+        sys.exit(__doc__.strip())
+    soft = find(argv[1])
+    if argv[0] == "info":
+        print(json.dumps(info(soft), ensure_ascii=False))
+        return 0
+    return terminal(argv[0], soft)
 
 
 if __name__ == "__main__":

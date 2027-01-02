@@ -30,6 +30,59 @@ ColumnLayout {
         chosen = ""
     }
 
+    // проводное подключение: то же меню, что и у Wi-Fi
+    Rectangle {
+        id: wireCard
+        readonly property var wire: menu.net.wired
+        readonly property bool connected: wire !== null && wire.state.startsWith("connected")
+        readonly property bool busy: wire !== null && (wire.state.startsWith("connecting") || wire.state.startsWith("disconnecting"))
+        visible: wire !== null
+        Layout.fillWidth: true
+        implicitHeight: wireLine.implicitHeight + 24
+        radius: 20
+        color: Style.card
+        RowLayout {
+            id: wireLine
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 14; rightMargin: 10 }
+            spacing: 10
+            Glyph {
+                color: wireCard.connected ? Style.accent : Style.text
+                path: "M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3"
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                Text {
+                    Layout.fillWidth: true
+                    text: "Кабель"
+                    color: Style.text
+                    font.pixelSize: 14
+                    font.weight: Font.Medium
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: wireCard.wire === null ? ""
+                        : wireCard.connected ? (wireCard.wire.connection ? wireCard.wire.connection : "подключено")
+                        : wireCard.wire.state.startsWith("connecting") ? "подключается…"
+                        : wireCard.wire.state.startsWith("disconnecting") ? "отключается…"
+                        : wireCard.wire.state === "unavailable" ? "кабель не найден"
+                        : "не подключено"
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Style.muted
+                    font.pixelSize: 11
+                }
+            }
+            ArButton {
+                implicitHeight: 32
+                text: wireCard.connected ? "Отключить" : "Подключить"
+                enabled: wireCard.wire !== null && wireCard.wire.state !== "unavailable" && !wireCard.busy
+                onClicked: if (wireCard.connected) menu.net.disconnectWired()
+                           else menu.net.connectWired()
+            }
+        }
+    }
+
     RowLayout {
         Layout.leftMargin: 4
         spacing: 8

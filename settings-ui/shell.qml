@@ -27,10 +27,12 @@ ShellRoot {
     // у этих разделов нет списка настроек, поэтому ищутся по словам
     readonly property var keywords: ({
         "NewYear.qml": "новогоднее оформление снег снеговик гирлянда шапка метель елка плитки праздник зима",
-        "System.qml": "о компьютере версия обновление процессор память диск ядро",
+        "System.qml": "о компьютере версия обновление процессор память диск ядро экспорт импорт сохранить загрузить настройки файл",
         "Cursor.qml": "мышь указатель тема размер bibata",
         "Displays.qml": "монитор разрешение масштаб частота герцы ночной свет",
-        "Sound.qml": "громкость микрофон динамики наушники",
+        "Sound.qml": "громкость микрофон динамики наушники события звук уведомления",
+        "Appearance.qml": "значки иконки тема шрифт шрифты интерфейс papirus",
+        "Горячие клавиши": "горячие клавиши сочетания клавиатура шорткаты клавиши звук яркость сетка",
         "Wifi.qml": "вайфай сеть интернет пароль",
         "Bluetooth.qml": "блютуз наушники мышь устройства"
     })
@@ -39,7 +41,7 @@ ShellRoot {
         const needle = plain(query).trim(), found = []
         if (!needle) return found
         pages.forEach((item, index) => {
-            if (plain(item.title + " " + (keywords[item.page] || "")).includes(needle))
+            if (plain(item.title + " " + (keywords[item.page || item.title] || "")).includes(needle))
                 found.push({ page: index, path: "", title: item.title, where: item.category })
             for (const field of item.fields)
                 if (plain(field.label + " " + (field.group || "")).includes(needle))
@@ -66,6 +68,7 @@ ShellRoot {
             { group: "Обои", path: "desktop.background", label: "Цвет фона", type: "color" },
             { group: "Цвета", path: "desktop.matugen", label: "Цвета из обоев (matugen)", type: "bool" }
         ] },
+        { category: "Оформление", title: "Значки и шрифт", icon: "M4 5h16v14H4zM4 9h16M7 13h.01M10 13h.01M13 13h.01M16 13h.01", page: "Appearance.qml", fields: [] },
         { category: "Оформление", title: "Курсор", icon: "M6 3l13 10h-7l-3 7z", page: "Cursor.qml", fields: [] },
         { category: "Оформление", title: "Окна", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
             { group: "Форма", path: "windows.rounded", label: "Скруглённые углы окон", type: "bool" },
@@ -121,23 +124,36 @@ ShellRoot {
             { group: "Раскладка", path: "keyboard.layouts", label: "Раскладки", type: "layouts" },
             { group: "Раскладка", path: "keyboard.switch", label: "Переключение раскладок", type: "switch" },
             { group: "Мышь и тачпад", path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
-            { group: "Мышь и тачпад", path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" },
-            { group: "Горячие клавиши", path: "keys.terminal", label: "Терминал", type: "key" },
-            { group: "Горячие клавиши", path: "keys.launcher", label: "Лаунчер", type: "key" },
-            { group: "Горячие клавиши", path: "keys.files", label: "Файлы", type: "key" },
-            { group: "Горячие клавиши", path: "keys.reload", label: "Перезагрузка рабочего стола", type: "key" },
-            { group: "Горячие клавиши", path: "keys.browser", label: "Браузер", type: "key" },
-            { group: "Горячие клавиши", path: "keys.lock", label: "Блокировка", type: "key" },
-            { group: "Горячие клавиши", path: "keys.settings", label: "Настройки", type: "key" },
-            { group: "Горячие клавиши", path: "keys.update", label: "Обновления и магазин", type: "key" },
-            { group: "Горячие клавиши", path: "keys.screenshot", label: "Скриншот области", type: "key" },
-            { group: "Горячие клавиши", path: "keys.screenshot_full", label: "Скриншот экрана", type: "key" },
-            { group: "Горячие клавиши", path: "keys.server", label: "Серверный режим", type: "key" },
-            { group: "Горячие клавиши", path: "keys.clipboard", label: "История буфера", type: "key" },
-            { group: "Горячие клавиши", path: "keys.overview", label: "Обзор столов (держать)", type: "key" },
-            { group: "Горячие клавиши", path: "keys.close", label: "Закрыть окно", type: "key" },
-            { group: "Горячие клавиши", path: "keys.fullscreen", label: "Во весь экран", type: "key" },
-            { group: "Горячие клавиши", path: "keys.minimize", label: "Свернуть", type: "key" }
+            { group: "Мышь и тачпад", path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" }
+        ] },
+        { category: "Устройства", title: "Горячие клавиши", icon: "M4 6h16v12H4zM7 10h1M11 10h1M15 10h1M7 14h10", fields: [
+            { group: "Запуск и окна", path: "keys.terminal", label: "Терминал", type: "key" },
+            { group: "Запуск и окна", path: "keys.launcher", label: "Лаунчер", type: "key" },
+            { group: "Запуск и окна", path: "keys.files", label: "Файлы", type: "key" },
+            { group: "Запуск и окна", path: "keys.browser", label: "Браузер", type: "key" },
+            { group: "Запуск и окна", path: "keys.settings", label: "Настройки", type: "key" },
+            { group: "Запуск и окна", path: "keys.update", label: "Обновления и магазин", type: "key" },
+            { group: "Система", path: "keys.reload", label: "Перезагрузка рабочего стола", type: "key" },
+            { group: "Система", path: "keys.lock", label: "Блокировка", type: "key" },
+            { group: "Система", path: "keys.screenshot", label: "Снимок области", type: "key" },
+            { group: "Система", path: "keys.screenshot_full", label: "Снимок экрана", type: "key" },
+            { group: "Система", path: "keys.clipboard", label: "История буфера", type: "key" },
+            { group: "Система", path: "keys.overview", label: "Обзор столов (держать)", type: "key" },
+            { group: "Система", path: "keys.server", label: "Серверный режим", type: "key" },
+            { group: "Система", path: "keys.close", label: "Закрыть окно", type: "key" },
+            { group: "Система", path: "keys.fullscreen", label: "Во весь экран", type: "key" },
+            { group: "Система", path: "keys.minimize", label: "Свернуть", type: "key" },
+            { group: "Звук и яркость", path: "keys.vol_up", label: "Громкость больше", type: "key" },
+            { group: "Звук и яркость", path: "keys.vol_down", label: "Громкость меньше", type: "key" },
+            { group: "Звук и яркость", path: "keys.mute", label: "Выключить звук", type: "key" },
+            { group: "Звук и яркость", path: "keys.mic", label: "Микрофон", type: "key" },
+            { group: "Звук и яркость", path: "keys.light_up", label: "Яркость больше", type: "key" },
+            { group: "Звук и яркость", path: "keys.light_down", label: "Яркость меньше", type: "key" },
+            { group: "Звук и яркость", path: "keys.play", label: "Пауза или играть", type: "key" },
+            { group: "Столы и сетка", path: "keys.grid_left", label: "Окно в левую половину", type: "key" },
+            { group: "Столы и сетка", path: "keys.grid_right", label: "Окно в правую половину", type: "key" },
+            { group: "Столы и сетка", path: "keys.grid_up", label: "Окно в центр", type: "key" },
+            { group: "Столы и сетка", path: "keys.grid_down", label: "Вернуть окно из сетки", type: "key" }
         ] },
         { category: "Система", title: "Питание", icon: "M12 3v8M7 6a8 8 0 1 0 10 0", fields: [
             { group: "Режим", path: "power", label: "Режим", type: "profile" },
@@ -177,10 +193,10 @@ ShellRoot {
         return base
     }
 
-    function load() {
+    function load(ignoreUser) {
         try {
             const base = JSON.parse(defaultsFile.text())
-            const user = userFile.text()
+            const user = ignoreUser ? "" : userFile.text()
             values = user ? merge(base, JSON.parse(user)) : base
             loaded = true
         } catch (error) {
@@ -188,19 +204,46 @@ ShellRoot {
         }
     }
 
-    function apply() {
+    property var applyThen: null
+    function apply(then) {
         status = "Применяю…"
+        applyThen = typeof then === "function" ? then : null
         saver.command = [root + "/bin/arven-apply", "--save", JSON.stringify(values)]
         saver.running = true
     }
+    // после импорта настроек перечитываем файл и обновляем страницы
+    // reload() не ждёт загрузки, поэтому значения берём в onLoaded
+    property bool reloadPending: false
+    function reloadSettings() {
+        reloadPending = true
+        userFile.reload()
+    }
 
     FileView { id: defaultsFile; path: app.root + "/defaults/settings.json"; blockLoading: true }
-    FileView { id: userFile; path: app.configDir + "/settings.json"; blockLoading: true; printErrors: false }
+    FileView {
+        id: userFile
+        path: app.configDir + "/settings.json"
+        blockLoading: true
+        printErrors: false
+        onLoaded: if (app.reloadPending) {
+            app.reloadPending = false
+            app.load()
+        }
+        onLoadFailed: if (app.reloadPending) {
+            app.reloadPending = false
+            app.load(true)
+        }
+    }
 
     Process {
         id: saver
         stderr: StdioCollector { id: errors }
-        onExited: exitCode => app.status = exitCode === 0 ? "Сохранено" : errors.text.trim()
+        onExited: exitCode => {
+            const done = app.applyThen
+            app.applyThen = null
+            app.status = exitCode === 0 ? "Сохранено" : errors.text.trim()
+            if (exitCode === 0 && done) done()
+        }
     }
 
     Component.onCompleted: {
@@ -605,7 +648,6 @@ ShellRoot {
             }
             ArButton {
                 text: "×"
-                visible: field.path === "keys.minimize"
                 onClicked: { capture.value = "none"; app.write(field.path, "none") }
             }
         }

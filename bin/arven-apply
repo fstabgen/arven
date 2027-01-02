@@ -14,6 +14,7 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bin"))
@@ -67,6 +68,40 @@ def check_night(night):
     for key in ("from", "to"):
         if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", night[key]):
             raise ValueError(f"night.{key}: время вида 21:00")
+
+
+def check_sound(sound):
+    if not isinstance(sound.get("events"), bool):
+        raise ValueError("sound.events: true или false")
+    if not 0 <= int(sound.get("volume", 70)) <= 100:
+        raise ValueError("sound.volume: от 0 до 100")
+
+
+def check_appearance(look):
+    if not isinstance(look, dict):
+        raise ValueError("appearance: ожидался объект")
+    icons = str(look.get("icons", ""))
+    if not re.fullmatch(r"[\w .+-]*", icons):
+        raise ValueError("appearance.icons: странное имя темы значков")
+    font = str(look.get("font", ""))
+    if not font or len(font) > 80 or any(c in font for c in "\r\n<>\"'&"):
+        raise ValueError("appearance.font: странное имя шрифта")
+
+
+def check_calendar(calendar):
+    events = calendar.get("events", [])
+    if not isinstance(events, list):
+        raise ValueError("calendar.events: ожидался список событий")
+    for event in events:
+        if not isinstance(event, dict) or not str(event.get("title", "")).strip():
+            raise ValueError("событие: нужно название")
+        if len(str(event["title"])) > 120:
+            raise ValueError("событие: слишком длинное название")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(event.get("date", ""))):
+            raise ValueError("событие: дата вида 2027-01-31")
+        when = str(event.get("time", ""))
+        if when and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", when):
+            raise ValueError("событие: время вида 09:30")
 
 
 # роли matugen → наши цвета
@@ -227,6 +262,9 @@ def build(s):
     check_tiles(s["launcher"]["tiles"])
     check_night(s["night"])
     check_holiday(s["holiday"])
+    check_sound(s["sound"])
+    check_appearance(s["appearance"])
+    check_calendar(s["calendar"])
     height = int(win["title_height"])
     decorator = "pixdecor" if win["rounded"] and pixdecor_ready() else "decoration"
     plugins[plugins.index("decoration")] = decorator
@@ -249,15 +287,28 @@ def build(s):
             **cursor_input(desk),
         },
         "idle": {"dpms_timeout": off * 60 if off > 0 else -1},
-        "move": {"activate": "<super> BTN_LEFT", "enable_snap": "true"},
+        # подсказка при перетаскивании: полупрозрачный прямоугольник в цвет акцента показывает,
+        # куда встанет окно (угол, половина экрана или весь экран)
+        "move": {
+            "activate": "<super> BTN_LEFT",
+            "enable_snap": "true",
+            "snap_threshold": 12,
+            "quarter_snap_threshold": 64,
+            "enable_snap_off": "true",
+            "snap_off_threshold": 10,
+            "workspace_switch_after": -1,
+            "preview_base_color": color(str(win["active_color"])[:7] + "40"),
+            "preview_base_border": color(str(win["active_color"])[:7] + "CC"),
+            "preview_border_width": 3,
+        },
         "resize": {"activate": "<super> BTN_RIGHT"},
         "place": {"mode": "center"},
         "grid": {
             "duration": ms,
-            "slot_l": "<super> KEY_LEFT",
-            "slot_r": "<super> KEY_RIGHT",
-            "slot_c": "<super> KEY_UP",
-            "restore": "<super> KEY_DOWN",
+            "slot_l": one_line(keys.get("grid_left", "<super> KEY_LEFT")),
+            "slot_r": one_line(keys.get("grid_right", "<super> KEY_RIGHT")),
+            "slot_c": one_line(keys.get("grid_up", "<super> KEY_UP")),
+            "restore": one_line(keys.get("grid_down", "<super> KEY_DOWN")),
         },
         "animate": {
             "duration": ms,
@@ -321,11 +372,14 @@ def build(s):
         sections["vswitch"][f"with_win_{n}"] = f"<super> <shift> KEY_{n}"
 
     command = {}
-    own = {"settings": "quickshell -p " + shlex.quote(str(ROOT / "settings-ui")),
+    # выбранная тема значков для окон Quickshell: переменная сильнее встроенной по умолчанию
+    icons = str(s["appearance"].get("icons", "")).strip()
+    icon_env = ("env QS_ICON_THEME=" + shlex.quote(icons) + " ") if icons else ""
+    own = {"settings": icon_env + "quickshell -p " + shlex.quote(str(ROOT / "settings-ui")),
            "launcher": "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call launcher toggle",
-           "update": "quickshell -p " + shlex.quote(str(ROOT / "update-ui")),   # обновления, откат, магазин
+           "update": icon_env + "quickshell -p " + shlex.quote(str(ROOT / "update-ui")),   # обновления, откат, магазин
            "files": 'xdg-open "$HOME"',        # тот файловый менеджер, что назначен в системе
-           "reload": shlex.quote(str(ROOT / "bin" / "arven-reload"))}
+           "reload": icon_env + shlex.quote(str(ROOT / "bin" / "arven-reload"))}
     for name in ("terminal", "launcher", "browser", "lock", "settings", "update", "files", "reload"):
         command[f"binding_{name}"] = one_line(keys[name])
         command[f"command_{name}"] = one_line(apps.get(name) or own[name])
@@ -335,13 +389,15 @@ def build(s):
             "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call launcher terminal || " + apps["terminal"])
 
     fixed = {
-        "vol_up": ("repeatable_binding", "KEY_VOLUMEUP", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"),
-        "vol_down": ("repeatable_binding", "KEY_VOLUMEDOWN", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),
-        "mute": ("binding", "KEY_MUTE", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),
-        "mic": ("binding", "KEY_MICMUTE", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),
-        "light_up": ("repeatable_binding", "KEY_BRIGHTNESSUP", "brightnessctl set 5%+"),
-        "light_down": ("repeatable_binding", "KEY_BRIGHTNESSDOWN", "brightnessctl set 5%-"),
-        "play": ("binding", "KEY_PLAYPAUSE | <super> <shift> KEY_SPACE", "playerctl play-pause"),
+        "vol_up": ("repeatable_binding", keys.get("vol_up", "KEY_VOLUMEUP"),
+                   "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"),
+        "vol_down": ("repeatable_binding", keys.get("vol_down", "KEY_VOLUMEDOWN"),
+                     "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),
+        "mute": ("binding", keys.get("mute", "KEY_MUTE"), "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),
+        "mic": ("binding", keys.get("mic", "KEY_MICMUTE"), "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),
+        "light_up": ("repeatable_binding", keys.get("light_up", "KEY_BRIGHTNESSUP"), "brightnessctl set 5%+"),
+        "light_down": ("repeatable_binding", keys.get("light_down", "KEY_BRIGHTNESSDOWN"), "brightnessctl set 5%-"),
+        "play": ("binding", keys.get("play", "KEY_PLAYPAUSE | <super> <shift> KEY_SPACE"), "playerctl play-pause"),
     }
     if s["panel"]["position"] not in ("top", "bottom"):
         sys.exit("panel.position: top или bottom")
@@ -350,19 +406,19 @@ def build(s):
         prefix, key, cmd = fixed[name]
         fixed[name] = (prefix, key, cmd + one_line(osd))
     shot = shlex.quote(str(ROOT / "bin" / "arven-shot"))
-    fixed["shot_area"] = ("binding", one_line(keys["screenshot"]), one_line(shot))
-    fixed["shot_full"] = ("binding", one_line(keys["screenshot_full"]), one_line(shot + " full"))
-    fixed["clipboard"] = ("binding", one_line(keys["clipboard"]),
+    fixed["shot_area"] = ("binding", keys["screenshot"], one_line(shot))
+    fixed["shot_full"] = ("binding", keys["screenshot_full"], one_line(shot + " full"))
+    fixed["clipboard"] = ("binding", keys["clipboard"],
                           one_line("quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call clipboard toggle"))
     # нажали — показать, отпустили — перейти. имена разные, иначе команда у них была бы общая.
     # release-бинды Wayfire разбирает после обычных, поэтому первый не блокирует второй
     overview = "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call overview "
-    fixed["overview"] = ("binding", one_line(keys["overview"]), one_line(overview + "open"))
-    fixed["overview_go"] = ("release_binding", one_line(keys["overview"]), one_line(overview + "commit"))
-    fixed["server"] = ("binding", one_line(keys["server"]),
+    fixed["overview"] = ("binding", keys["overview"], one_line(overview + "open"))
+    fixed["overview_go"] = ("release_binding", keys["overview"], one_line(overview + "commit"))
+    fixed["server"] = ("binding", keys["server"],
                        one_line(shlex.quote(str(ROOT / "bin" / "arven-server"))))
     for name, (prefix, key, cmd) in fixed.items():
-        command[f"{prefix}_{name}"] = key
+        command[f"{prefix}_{name}"] = one_line(key)
         command[f"command_{name}"] = cmd
     sections["command"] = command
 
@@ -374,7 +430,7 @@ def build(s):
     # вывод автозапуска Wayfire выбрасывает, поэтому панель и обои пишут каждый в свой журнал
     logs = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "arven"
     for name, run in (("wallpaper", shlex.quote(str(ROOT / "bin" / "arven-wallpaper"))),
-                      ("shell", "quickshell -p " + shlex.quote(str(ROOT / "shell")))):
+                      ("shell", icon_env + "quickshell -p " + shlex.quote(str(ROOT / "shell")))):
         auto[name] = one_line(run + " >" + shlex.quote(str(logs / (name + ".log"))) + " 2>&1")
     auto["idle"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-idle")))
     auto["night"] = one_line(shlex.quote(str(ROOT / "bin" / "arven-night")))
@@ -454,7 +510,7 @@ def upgrade(user):
     # вместо затемнения с индикатором столы теперь плавно переезжают; вернуть можно в настройках
     if version < 6 and user.get("desktop", {}).get("switcher") is True:
         del user["desktop"]["switcher"]
-    user["version"] = max(version, 6)
+    user["version"] = max(version, 7)
     if version >= 2:
         return
     if panel.get("center") == "clock" and panel.get("right") == "tray volume battery settings power":
@@ -496,8 +552,31 @@ def cursor_input(desk):
     return {"cursor_theme": name, "cursor_size": size} if name else {}
 
 
-def theme(dark, cursor=None):
-    """Тёмный или светлый вид программ GTK и Qt. Остальное в их настройках не трогаем."""
+FONTS_CONF = """<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<!-- Создано arven-apply: шрифт интерфейса из настроек Arven. -->
+<fontconfig>
+  <alias><family>sans-serif</family><prefer><family>{family}</family></prefer></alias>
+  <alias><family>sans</family><prefer><family>{family}</family></prefer></alias>
+  <alias><family>system-ui</family><prefer><family>{family}</family></prefer></alias>
+  <alias><family>ui</family><prefer><family>{family}</family></prefer></alias>
+</fontconfig>
+"""
+
+
+def fontconfig(font):
+    """Шрифт интерфейса для всех программ через fontconfig."""
+    if not font:
+        return
+    path = CONFIG.parent / "fontconfig" / "fonts.conf"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write(path, FONTS_CONF.format(family=xml_escape(str(font))))
+
+
+def theme(dark, cursor=None, appearance=None):
+    """Тёмный или светлый вид программ GTK и Qt, значки и шрифт. Остальное в их настройках не трогаем."""
+    look = appearance or {}
+    icons, font = str(look.get("icons", "")), str(look.get("font", ""))
     for folder in ("gtk-3.0", "gtk-4.0"):
         path = CONFIG.parent / folder / "settings.ini"
         ini = configparser.ConfigParser(interpolation=None)
@@ -511,6 +590,10 @@ def theme(dark, cursor=None):
         ini.set("Settings", "gtk-application-prefer-dark-theme", "1" if dark else "0")
         if folder == "gtk-3.0":
             ini.set("Settings", "gtk-theme-name", "Adwaita-dark" if dark else "Adwaita")
+        if icons:
+            ini.set("Settings", "gtk-icon-theme-name", icons)
+        if font:
+            ini.set("Settings", "gtk-font-name", font + " 10")
         if cursor:
             ini.set("Settings", "gtk-cursor-theme-name", cursor["cursor_theme"])
             ini.set("Settings", "gtk-cursor-theme-size", str(cursor["cursor_size"]))
@@ -519,35 +602,43 @@ def theme(dark, cursor=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         write(path, out.getvalue())
     # libadwaita (Nautilus и другие) и порталы смотрят сюда
-    for key, value in (("color-scheme", "prefer-dark" if dark else "default"),
-                       ("gtk-theme", "Adwaita-dark" if dark else "Adwaita"),
-                       *([("cursor-theme", cursor["cursor_theme"]), ("cursor-size", str(cursor["cursor_size"]))]
-                         if cursor else [])):
+    entries = [("color-scheme", "prefer-dark" if dark else "default"),
+               ("gtk-theme", "Adwaita-dark" if dark else "Adwaita")]
+    if icons:
+        entries.append(("icon-theme", icons))
+    if font:
+        entries.append(("font-name", font + " 10"))
+    if cursor:
+        entries += [("cursor-theme", cursor["cursor_theme"]), ("cursor-size", str(cursor["cursor_size"]))]
+    for key, value in entries:
         try:
             subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", key, value],
                            capture_output=True, timeout=10, check=False)
         except (OSError, subprocess.TimeoutExpired):
             break
+    fontconfig(font)
 
 
 APPIMAGE_TYPES = ("application/vnd.appimage", "application/x-iso9660-appimage", "application/x-appimage")
 
 
-def apps_menu():
+def apps_menu(icons=""):
     """«Arven Settings», «Arven Update» и «Arven Store» в «Пуске» и на рабочем столе."""
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
     data.mkdir(parents=True, exist_ok=True)
+    theme_env = f" QS_ICON_THEME={shlex.quote(icons)}" if icons else ""
+    env = ("env" + theme_env + " ") if theme_env else ""
     write(data / "arven-settings.desktop",
           "[Desktop Entry]\nType=Application\nName=Arven Settings\nComment=Настройки Arven\n"
-          f'Exec=quickshell -p "{ROOT / "settings-ui"}"\n'
+          f'Exec={env}quickshell -p "{ROOT / "settings-ui"}"\n'
           "Terminal=false\nIcon=preferences-system\nCategories=Settings;\n")
     write(data / "arven-update.desktop",
           "[Desktop Entry]\nType=Application\nName=Arven Update\nComment=Обновления и снимки системы\n"
-          f'Exec=quickshell -p "{ROOT / "update-ui"}"\n'
+          f'Exec={env}quickshell -p "{ROOT / "update-ui"}"\n'
           "Terminal=false\nIcon=system-software-update\nCategories=System;\n")
     write(data / "arven-store.desktop",
           "[Desktop Entry]\nType=Application\nName=Arven Store\nComment=Программы из списка установщика\n"
-          f'Exec=env ARVEN_TAB=store quickshell -p "{ROOT / "update-ui"}"\n'
+          f'Exec=env ARVEN_TAB=store{theme_env} quickshell -p "{ROOT / "update-ui"}"\n'
           "Terminal=false\nIcon=system-software-install\nCategories=System;\n")
     write(data / "arven-appimage.desktop",
           "[Desktop Entry]\nType=Application\nName=AppImage\nComment=Программы одним файлом\n"
@@ -575,22 +666,47 @@ def main():
     CONFIG.mkdir(parents=True, exist_ok=True)
     path = CONFIG / "settings.json"
     defaults = json.loads((ROOT / "defaults" / "settings.json").read_text(encoding="utf-8"))
+    args = sys.argv[1:]
+    # --export [ФАЙЛ]: сохранить копию настроек (по умолчанию ~/arven-settings.json)
+    if args[:1] == ["--export"]:
+        target = Path(args[1]).expanduser() if len(args) > 1 else Path.home() / "arven-settings.json"
+        try:
+            if path.exists():
+                data = path.read_text(encoding="utf-8")
+            else:
+                data = json.dumps(defaults, indent=2, ensure_ascii=False) + "\n"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write(target, data)
+        except (OSError, ValueError) as error:
+            sys.exit(f"Не удалось экспортировать настройки: {error}")
+        print(f"настройки сохранены в {target}")
+        return
+    # --import [ФАЙЛ]: заменить настройки файлом (по умолчанию ~/arven-settings.json)
+    importing = args[:1] == ["--import"]
+    source = Path(args[1]).expanduser() if importing and len(args) > 1 else Path.home() / "arven-settings.json"
     # --save JSON: так сохраняет окно настроек. Сначала проверка, потом запись.
-    save = len(sys.argv) == 3 and sys.argv[1] == "--save"
+    save = len(args) == 2 and args[0] == "--save"
     try:
         if save:
-            user = json.loads(sys.argv[2])
+            user = json.loads(args[1])
+        elif importing:
+            if not source.exists():
+                sys.exit(f"Файл настроек не найден: {source}")
+            user = json.loads(source.read_text(encoding="utf-8"))
+            if not isinstance(user, dict):
+                raise ValueError("в файле должен быть объект настроек")
+            upgrade(user)
         elif path.exists():
             user = json.loads(path.read_text(encoding="utf-8"))
         else:
             user = {}
-        if not save and user:
+        if not save and not importing and user:
             upgrade(user)
         settings = merge(defaults, user)
         build(settings)                              # сначала проверка настроек
         palette = colors(settings["desktop"])
         text = build(tinted(settings, palette))
-    except (json.JSONDecodeError, KeyError, ValueError, TypeError) as error:
+    except (json.JSONDecodeError, KeyError, ValueError, TypeError, OSError) as error:
         sys.exit(f"Ошибка в настройках: {error}")
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "arven"
     state.mkdir(parents=True, exist_ok=True)
@@ -606,17 +722,23 @@ def main():
     portals.mkdir(exist_ok=True)
     write(portals / "arven-portals.conf", PORTALS)
     seed()
-    theme(bool(settings["desktop"]["dark"]), cursor_input(settings["desktop"]))
-    apps_menu()
+    look = settings.get("appearance") or {}
+    theme(bool(settings["desktop"]["dark"]), cursor_input(settings["desktop"]), look)
+    apps_menu(look.get("icons", ""))
     # внутри сессии новые значения сна применяются сразу
-    if save and os.environ.get("WAYLAND_DISPLAY"):
+    if (save or importing) and os.environ.get("WAYLAND_DISPLAY"):
         # ночной свет и буфер перезапускаем только при их изменении, иначе экран мигает
         helpers = ["arven-idle"] + [f"arven-{name}" for name in ("night", "clipboard")
                                     if before.get(name) != settings[name]]
         for helper in helpers:
             subprocess.Popen([str(ROOT / "bin" / helper)], start_new_session=True,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"конфиг: {CONFIG / 'wayfire.ini'}")
+        # тема значков и шрифт читаются оболочкой при запуске: перезапускаем её
+        if before.get("appearance") != settings.get("appearance"):
+            subprocess.Popen([str(ROOT / "bin" / "arven-reload")], start_new_session=True,
+                             env=dict(os.environ, QS_ICON_THEME=str(look.get("icons", "") or "")),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(f"конфиг: {CONFIG / 'wayfire.ini'}" + (f"\nнастройки взяты из {source}" if importing else ""))
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ class Upgrade(unittest.TestCase):
         user = {"version": 3, "apps": {"lock": self.OLD}}
         apply.upgrade(user)
         self.assertEqual(user["apps"]["lock"], "arven-lock")
-        self.assertEqual(user["version"], 6)
+        self.assertEqual(user["version"], 7)
         user["apps"]["lock"] = self.OLD             # выбрали swaylock сами
         apply.upgrade(user)
         self.assertEqual(user["apps"]["lock"], self.OLD)
@@ -52,7 +52,16 @@ class Upgrade(unittest.TestCase):
     def test_very_old_settings_still_upgrade(self):
         user = {"panel": {"mode": "gnome", "left": "launcher workspaces windows"}}
         apply.upgrade(user)
-        self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 6})
+        self.assertEqual(user, {"panel": {"mode": "dock"}, "version": 7})
+
+    def test_new_settings_are_added_to_old_file(self):
+        user = {"version": 6}
+        apply.upgrade(user)
+        settings = apply.merge(DEFAULTS, user)
+        self.assertEqual(settings["version"], 7)
+        self.assertEqual(settings["sound"], {"events": True, "volume": 70})
+        self.assertEqual(settings["appearance"], {"icons": "Papirus-Dark", "font": "Noto Sans"})
+        self.assertEqual(settings["calendar"], {"events": []})
 
 
 class Buttons(unittest.TestCase):
@@ -94,9 +103,88 @@ class Config(unittest.TestCase):
         for change in ({"displays": [{"name": "a]\n[core", "mode": "auto"}]},
                        {"displays": [{"name": "eDP-1", "mode": "1x1\nplugins = x"}]},
                        {"night": {"mode": "on", "temperature": 99}},
-                       {"night": {"mode": "schedule", "from": "25:00"}}):
+                       {"night": {"mode": "schedule", "from": "25:00"}},
+                       {"sound": {"events": "да"}},
+                       {"sound": {"volume": 101}},
+                       {"appearance": {"font": ""}},
+                       {"appearance": {"icons": "a b; rm"}},
+                       {"appearance": {"font": "x<y"}},
+                       {"calendar": {"events": [{"title": "", "date": "2027-01-31"}]}},
+                       {"calendar": {"events": [{"title": "встреча", "date": "31.01.2027"}]}},
+                       {"calendar": {"events": [{"title": "встреча", "date": "2027-01-31", "time": "25:00"}]}},
+                       {"calendar": {"events": "завтра"}}):
             with self.assertRaises(ValueError):
                 apply.build(apply.merge(DEFAULTS, change))
+
+    def test_new_sections_and_keys(self):
+        text = apply.build(DEFAULTS)
+        for part in ("[move]", "enable_snap = true", "preview_base_color = \\#2E344040",
+                     "preview_base_border = \\#2E3440CC", "[grid]", "slot_l = <super> KEY_LEFT",
+                     "restore = <super> KEY_DOWN", "repeatable_binding_vol_up = KEY_VOLUMEUP",
+                     "command_play = playerctl play-pause"):
+            self.assertIn(part, text)
+        changed = apply.merge(DEFAULTS, {"keys": {"grid_left": "<super> KEY_H", "vol_up": "none"},
+                                         "calendar": {"events": [{"title": "встреча", "date": "2027-01-31", "time": "09:30"}]}})
+        text = apply.build(changed)
+        self.assertIn("slot_l = <super> KEY_H", text)
+        self.assertIn("repeatable_binding_vol_up = none", text)
+        self.assertNotIn("slot_l = <super> KEY_LEFT", text)
+
+    def test_appearance_reaches_qt_and_gtk(self):
+        text = apply.build(apply.merge(DEFAULTS, {"appearance": {"icons": "Papirus", "font": "Inter"}}))
+        self.assertIn("env QS_ICON_THEME=Papirus quickshell -p", text)
+        self.assertIn("QS_ICON_THEME=Papirus", text)
+        text = apply.build(apply.merge(DEFAULTS, {"appearance": {"icons": ""}}))
+        self.assertNotIn("QS_ICON_THEME", text)
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder, "arven")
+            config.mkdir()
+            with mock.patch.object(apply, "CONFIG", config), mock.patch.object(apply.subprocess, "run"):
+                apply.theme(True, None, {"icons": "Papirus", "font": "Inter"})
+            ini = Path(folder, "gtk-3.0", "settings.ini").read_text(encoding="utf-8")
+            self.assertIn("gtk-icon-theme-name=Papirus", ini)
+            self.assertIn("gtk-font-name=Inter 10", ini)
+            conf = Path(folder, "fontconfig", "fonts.conf").read_text(encoding="utf-8")
+            self.assertIn("<family>Inter</family>", conf)
+
+    def test_export_and_import(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home, config = Path(folder, "home"), Path(folder, "config", "arven")
+            home.mkdir()
+            env = {"HOME": str(home), "XDG_STATE_HOME": str(home / "state"),
+                   "XDG_DATA_HOME": str(home / "data"), "XDG_CONFIG_HOME": str(Path(folder, "config")),
+                   "WAYLAND_DISPLAY": ""}
+            with mock.patch.object(apply, "CONFIG", config), mock.patch.dict("os.environ", env), \
+                    mock.patch("pathlib.Path.home", return_value=home), \
+                    mock.patch.object(apply.os, "getuid", create=True, return_value=0), \
+                    mock.patch.object(apply.subprocess, "run"), mock.patch.object(apply.subprocess, "Popen"):
+                config.mkdir(parents=True)
+                user = {"version": 7, "desktop": {"matugen": False, "dark": False},
+                        "sound": {"volume": 30}, "appearance": {"icons": "Papirus"}}
+                (config / "settings.json").write_text(json.dumps(user), encoding="utf-8")
+                copy = home / "my-arven.json"
+                with mock.patch.object(apply.sys, "argv", ["arven-apply", "--export", str(copy)]):
+                    apply.main()
+                self.assertEqual(json.loads(copy.read_text(encoding="utf-8"))["sound"], {"volume": 30})
+                # импорт: проверить, записать и применить
+                with mock.patch.object(apply.sys, "argv", ["arven-apply", "--import", str(copy)]):
+                    apply.main()
+                saved = json.loads((config / "settings.json").read_text(encoding="utf-8"))
+                self.assertEqual(saved["version"], 7)
+                self.assertEqual(saved["sound"], {"events": True, "volume": 30})
+                self.assertEqual(saved["appearance"], {"icons": "Papirus", "font": "Noto Sans"})
+                self.assertIn("env QS_ICON_THEME=Papirus quickshell", (config / "wayfire.ini").read_text(encoding="utf-8"))
+                # плохой файл не должен портить настройки
+                bad = home / "bad.json"
+                bad.write_text(json.dumps({"sound": {"volume": 999}}), encoding="utf-8")
+                with mock.patch.object(apply.sys, "argv", ["arven-apply", "--import", str(bad)]):
+                    with self.assertRaises(SystemExit):
+                        apply.main()
+                self.assertEqual(json.loads((config / "settings.json").read_text(encoding="utf-8")), saved)
+                # импорт файла без сохранённых настроек тоже понятен
+                with mock.patch.object(apply.sys, "argv", ["arven-apply", "--import", str(home / "нет.json")]):
+                    with self.assertRaises(SystemExit):
+                        apply.main()
 
     def test_night_hours(self):
         rule = {"mode": "schedule", "from": "21:00", "to": "07:00"}

@@ -12,45 +12,96 @@ Item {
     property string root
     property var items: []
     property string category: ""
+    property string tag: ""
+    property bool onlyInstalled: false
     property string status: ""
 
     property string selected: ""        // открытая карточка
     property var facts: ({})
 
-    property string target: ""          // что ставится или ставилось последним
+    property string target: ""          // что ставится, удаляется или обновлялось последним
+    property string actionKind: ""      // install, remove, update
     property bool installing: installer.running
+    property string confirm: ""         // "", "remove", "update"
     property var log: []
     property string askKind: ""         // password, yesno, text
     property string askText: ""
     property string result: ""          // "", ok, failed
 
     readonly property var categories: items.map(i => i.cat).filter((c, n, all) => all.indexOf(c) === n)
+    // частые теги: редкие всё равно находятся поиском
+    readonly property var tags: {
+        const count = {}
+        for (const item of items)
+            for (const name of (item.tags || [])) count[name] = (count[name] || 0) + 1
+        return Object.keys(count).filter(name => count[name] >= 2)
+            .sort((a, b) => count[b] - count[a] || (a < b ? -1 : a > b ? 1 : 0)).slice(0, 24)
+    }
     readonly property var shown: {
         const query = search.text.trim().toLowerCase()
-        return items.filter(i => query ? (i.name + " " + i.about).toLowerCase().indexOf(query) >= 0
-                                       : category === "" || i.cat === category)
+        return items.filter(i => {
+            if (onlyInstalled && !i.installed) return false
+            if (category !== "" && i.cat !== category) return false
+            if (tag !== "" && (i.tags || []).indexOf(tag) < 0) return false
+            if (query === "") return true
+            const haystack = [i.name, i.cat, i.about || "", i.details || "", (i.tags || []).join(" ")].join(" ").toLowerCase()
+            return haystack.indexOf(query) >= 0
+        })
     }
     readonly property var app: items.find(i => i.name === selected) || null
     readonly property var sources: ({ pacman: "Arch", aur: "AUR", flatpak: "Flatpak", github: "GitHub" })
+    readonly property string resultText: result === "ok"
+        ? (actionKind === "remove" ? "Удалено" : actionKind === "update" ? "Система обновлена" : "Готово")
+        : actionKind === "remove" ? "Не получилось удалить. Возможно, вы отменили ввод пароля или пакет уже удалён."
+        : actionKind === "update" ? "Не получилось обновить. Проверьте сеть и пароль."
+        : "Не получилось. Если пакет не скачался, сначала обновите систему: sudo pacman -Syu"
 
-    function refresh() { list.running = true }
+    function refresh() {
+        if (list.running) return
+        status = "Обновляю список…"
+        list.running = true
+    }
 
     function open(name) {
         selected = name
+        confirm = ""
         facts = {}
+        // результаты прошлой операции не должны всплывать в новой карточке
+        if (!installer.running) { target = ""; actionKind = ""; result = ""; log = [] }
         lookup.running = false
         lookup.command = [root + "/bin/arven-store", "info", name]
         lookup.running = true
     }
 
-    function install(name) {
+    function back() {
+        selected = ""
+        confirm = ""
+    }
+
+    function start(kind, name) {
         if (installer.running) return
-        target = name
+        actionKind = kind
+        target = name || ""
+        confirm = ""
         log = []
         result = ""
         askKind = ""
-        installer.command = [root + "/bin/arven-store", "gui", name]
+        if (kind === "update") installer.command = [root + "/bin/arven-store", "gui", "update"]
+        else if (kind === "remove") installer.command = [root + "/bin/arven-store", "gui", "remove", name]
+        else installer.command = [root + "/bin/arven-store", "gui", name]
         installer.running = true
+    }
+
+    function install(name) { start("install", name) }
+    function remove(name) { start("remove", name) }
+    function updateAll() { start("update", "") }
+
+    function dismiss() {
+        if (installer.running) return
+        actionKind = ""
+        target = ""
+        result = ""
+        log = []
     }
 
     function answer(text) {
@@ -107,13 +158,98 @@ Item {
         }
     }
 
+    // вывод команды: установка, удаление или обновление
+    component LogPanel: Rectangle {
+        id: logPanel
+        property var lines: []
+        Layout.fillWidth: true
+        radius: Style.radius
+        color: Style.side
+        ListView {
+            anchors.fill: parent
+            anchors.margins: 10
+            anchors.rightMargin: 2
+            clip: true
+            model: logPanel.lines
+            onCountChanged: Qt.callLater(positionViewAtEnd)
+            ScrollBar.vertical: ArScrollBar {}
+            delegate: Text {
+                required property string modelData
+                width: ListView.view.width - 12
+                text: modelData
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                color: Style.muted
+                font.family: "JetBrains Mono"
+                font.pixelSize: 12
+            }
+        }
+    }
+
+    // вопрос от sudo, pacman или yay
+    component Ask: Rectangle {
+        id: askCard
+        Layout.fillWidth: true
+        implicitHeight: prompt.implicitHeight + 24
+        radius: Style.radius
+        color: Style.card
+        border.width: 1
+        border.color: Style.accent
+        ColumnLayout {
+            id: prompt
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
+            Text {
+                // sudo сам говорит, что пароль не подошёл, и спрашивает снова
+                readonly property bool wrong: /try again|попробуйте/i.test(store.log.slice(-2).join(" "))
+                text: store.askKind !== "password" ? store.askText
+                    : wrong ? "Неверный пароль, попробуйте ещё раз" : "Введите пароль, чтобы продолжить"
+                textFormat: Text.PlainText
+                color: Style.text
+                font.pixelSize: 13
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                ArField {
+                    id: reply
+                    visible: store.askKind !== "yesno"
+                    Layout.fillWidth: true
+                    echoMode: store.askKind === "password" ? TextInput.Password : TextInput.Normal
+                    placeholderText: store.askKind === "password" ? "пароль" : "ответ (пусто — по умолчанию)"
+                    onAccepted: send.clicked()
+                }
+                Item { Layout.fillWidth: true; visible: store.askKind === "yesno" }
+                ArButton {
+                    id: send
+                    visible: store.askKind !== "yesno"
+                    primary: true
+                    text: "OK"
+                    onClicked: { const value = reply.text; reply.text = ""; store.answer(value) }
+                }
+                ArButton { visible: store.askKind === "yesno"; primary: true; text: "Да"; onClicked: store.answer("y") }
+                ArButton { visible: store.askKind === "yesno"; text: "Нет"; onClicked: store.answer("n") }
+                ArButton { text: "Отменить"; onClicked: { reply.text = ""; store.answer("\x03") } }
+            }
+        }
+    }
+
     Process {
         id: list
         command: [store.root + "/bin/arven-store", "list"]
         stdout: StdioCollector {
             onStreamFinished: {
-                try { store.items = JSON.parse(text) } catch (error) { store.status = "Не удалось прочитать список программ" }
+                try {
+                    store.items = JSON.parse(text)
+                    store.status = "Обновлено: " + store.items.length + " программ · "
+                        + Qt.formatDateTime(new Date(), "HH:mm")
+                } catch (error) {
+                    store.status = "Не удалось прочитать список программ"
+                }
             }
+        }
+        onExited: exitCode => {
+            if (exitCode !== 0 && store.status === "Обновляю список…")
+                store.status = "Не удалось получить список. Проверьте сеть?"
         }
     }
     Process {
@@ -139,17 +275,72 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         visible: store.selected === ""
-        spacing: 10
+        spacing: 8
 
-        ArField {
-            id: search
+        RowLayout {
+            spacing: 8
+            ArField {
+                id: search
+                Layout.fillWidth: true
+                placeholderText: "Найти по названию, категории или тегу…"
+            }
+            ArButton {
+                text: list.running ? "Обновляю…" : "Обновить список"
+                enabled: !list.running && !store.installing
+                onClicked: store.refresh()
+            }
+            ArButton {
+                text: "Обновить всё"
+                enabled: !store.installing
+                onClicked: store.confirm = store.confirm === "update" ? "" : "update"
+            }
+        }
+        // подтверждение общего обновления
+        Rectangle {
+            visible: store.confirm === "update"
             Layout.fillWidth: true
-            placeholderText: "Найти программу…"
+            implicitHeight: confirmRow.implicitHeight + 20
+            radius: Style.radius
+            color: Style.card
+            border.width: 1
+            border.color: Style.accent
+            RowLayout {
+                id: confirmRow
+                anchors { fill: parent; margins: 10 }
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    text: "Обновить систему, flatpak и пакеты AUR? Пароль спросим по ходу."
+                    color: Style.text
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                }
+                ArButton {
+                    primary: true
+                    text: "Обновить"
+                    onClicked: store.updateAll()
+                }
+                ArButton { text: "Отмена"; onClicked: store.confirm = "" }
+            }
+        }
+        RowLayout {
+            spacing: 8
+            ArButton {
+                text: store.onlyInstalled ? "только установленные ✓" : "только установленные"
+                active: store.onlyInstalled
+                onClicked: store.onlyInstalled = !store.onlyInstalled
+            }
+            Item { Layout.fillWidth: true }
+            Text {
+                text: store.items.length ? "показано " + store.shown.length + " из " + store.items.length : ""
+                color: Style.muted
+                font.pixelSize: 12
+            }
         }
         Flow {
             Layout.fillWidth: true
             spacing: 4
-            visible: search.text === ""
+            visible: search.text.trim() === ""
             ArButton { text: "все"; active: store.category === ""; onClicked: store.category = "" }
             Repeater {
                 model: store.categories
@@ -157,16 +348,65 @@ Item {
                     required property string modelData
                     text: modelData
                     active: store.category === modelData
-                    onClicked: store.category = modelData
+                    onClicked: store.category = store.category === modelData ? "" : modelData
                 }
             }
         }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 4
+            visible: search.text.trim() === "" && store.tags.length > 0
+            ArButton { text: "любой тег"; active: store.tag === ""; onClicked: store.tag = "" }
+            Repeater {
+                model: store.tags
+                ArButton {
+                    required property string modelData
+                    text: "#" + modelData
+                    active: store.tag === modelData
+                    onClicked: store.tag = store.tag === modelData ? "" : modelData
+                }
+            }
+        }
+
+        // ход общего обновления
+        Ask {
+            visible: store.actionKind === "update" && store.installing && store.askKind !== ""
+        }
+        ArButton {
+            visible: store.actionKind === "update" && store.installing && store.askKind === ""
+            Layout.alignment: Qt.AlignRight
+            text: "Отменить обновление"
+            onClicked: store.cancel()
+        }
+        LogPanel {
+            visible: store.actionKind === "update" && (store.installing || store.result !== "")
+            Layout.fillHeight: true
+            Layout.preferredHeight: 140
+            Layout.maximumHeight: 160
+            lines: store.log
+        }
+        RowLayout {
+            visible: store.actionKind === "update" && !store.installing && store.result !== ""
+            Layout.fillWidth: true
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                text: store.resultText
+                textFormat: Text.PlainText
+                color: store.result === "ok" ? Style.accent : "#E0707A"
+                font.pixelSize: 14
+                wrapMode: Text.Wrap
+            }
+            ArButton { text: "Скрыть"; onClicked: store.dismiss() }
+        }
+
         ListView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.rightMargin: -12      // ползунок стоит правее карточек
             clip: true
             spacing: 6
+            visible: store.shown.length > 0
             model: store.shown
             ScrollBar.vertical: ArScrollBar {}
             delegate: Rectangle {
@@ -197,7 +437,8 @@ Item {
                         }
                     }
                     Text {
-                        text: store.installing && store.target === row.modelData.name ? "ставится…"
+                        text: store.installing && store.target === row.modelData.name
+                                ? (store.actionKind === "remove" ? "удаляется…" : "ставится…")
                             : row.modelData.installed ? "Установлено" : "›"
                         color: row.modelData.installed ? Style.muted : Style.accent
                         font.pixelSize: text === "›" ? 22 : 13
@@ -211,6 +452,13 @@ Item {
                     onClicked: store.open(row.modelData.name)
                 }
             }
+        }
+        Text {
+            visible: store.shown.length === 0 && !list.running
+            Layout.alignment: Qt.AlignHCenter
+            text: store.items.length === 0 ? "Список пока пуст" : "Ничего не нашлось"
+            color: Style.muted
+            font.pixelSize: 13
         }
         Text {
             visible: store.status !== ""
@@ -229,7 +477,11 @@ Item {
 
         readonly property bool mine: store.target === store.selected
 
-        ArButton { text: "‹ Назад"; onClicked: store.selected = "" }
+        RowLayout {
+            spacing: 8
+            ArButton { text: "‹ Назад"; onClicked: store.back() }
+            Item { Layout.fillWidth: true }
+        }
 
         RowLayout {
             spacing: 12
@@ -249,14 +501,73 @@ Item {
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Repeater {
+                        model: store.app && store.app.tags ? store.app.tags : []
+                        Rectangle {
+                            required property string modelData
+                            width: tagText.implicitWidth + 16
+                            height: 22
+                            radius: 11
+                            color: Style.soft
+                            Text {
+                                id: tagText
+                                anchors.centerIn: parent
+                                text: "#" + parent.modelData
+                                color: Style.muted
+                                font.pixelSize: 11
+                            }
+                        }
+                    }
+                }
             }
-            ArButton {
-                primary: enabled
-                enabled: !!store.app && !store.app.installed && !store.installing
-                text: card.mine && store.installing ? "Ставится…"
-                    : store.app && store.app.installed ? "Установлено"
-                    : store.installing ? "Ставится другая" : "Установить"
-                onClicked: store.install(store.selected)
+            RowLayout {
+                spacing: 8
+                Layout.alignment: Qt.AlignTop
+                ArButton {
+                    visible: !!store.app && store.app.installed && !(card.mine && store.installing)
+                    text: "Удалить"
+                    onClicked: store.confirm = "remove"
+                }
+                ArButton {
+                    primary: enabled
+                    enabled: !!store.app && !store.app.installed && !store.installing
+                    text: card.mine && store.installing
+                            ? (store.actionKind === "remove" ? "Удаляется…" : "Ставится…")
+                        : store.app && store.app.installed ? "Установлено"
+                        : store.installing ? "Идёт другая операция" : "Установить"
+                    onClicked: store.install(store.selected)
+                }
+            }
+        }
+        // подтверждение удаления
+        Rectangle {
+            visible: store.confirm === "remove"
+            Layout.fillWidth: true
+            implicitHeight: removeRow.implicitHeight + 20
+            radius: Style.radius
+            color: Style.card
+            border.width: 1
+            border.color: "#E0707A"
+            RowLayout {
+                id: removeRow
+                anchors { fill: parent; margins: 10 }
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    text: "Удалить «" + store.selected + "»? Настройки программы останутся."
+                    color: Style.text
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                }
+                ArButton {
+                    primary: true
+                    text: "Удалить"
+                    onClicked: store.remove(store.selected)
+                }
+                ArButton { text: "Отмена"; onClicked: store.confirm = "" }
             }
         }
         Text {
@@ -288,90 +599,26 @@ Item {
             }
         }
 
-        // ход установки
-        Rectangle {
+        // ход установки или удаления
+        LogPanel {
             visible: card.mine && (store.installing || store.result !== "")
-            Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: Style.radius
-            color: Style.side
-            ListView {
-                anchors.fill: parent
-                anchors.margins: 10
-                anchors.rightMargin: 2
-                clip: true
-                model: store.log
-                onCountChanged: Qt.callLater(positionViewAtEnd)
-                ScrollBar.vertical: ArScrollBar {}
-                delegate: Text {
-                    required property string modelData
-                    width: ListView.view.width - 12
-                    text: modelData
-                    textFormat: Text.PlainText
-                    wrapMode: Text.WrapAnywhere
-                    color: Style.muted
-                    font.family: "JetBrains Mono"
-                    font.pixelSize: 12
-                }
-            }
+            lines: store.log
         }
         Item { Layout.fillHeight: true; visible: !(card.mine && (store.installing || store.result !== "")) }
         ArButton {
             visible: card.mine && store.installing && store.askKind === ""
             Layout.alignment: Qt.AlignRight
-            text: "Отменить установку"
+            text: store.actionKind === "remove" ? "Отменить удаление" : "Отменить установку"
             onClicked: store.cancel()
         }
 
-        // вопрос от sudo, pacman или yay
-        Rectangle {
+        Ask {
             visible: card.mine && store.installing && store.askKind !== ""
-            Layout.fillWidth: true
-            implicitHeight: prompt.implicitHeight + 24
-            radius: Style.radius
-            color: Style.card
-            border.width: 1
-            border.color: Style.accent
-            ColumnLayout {
-                id: prompt
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
-                Text {
-                    // sudo сам говорит, что пароль не подошёл, и спрашивает снова
-                    readonly property bool wrong: /try again|попробуйте/i.test(store.log.slice(-2).join(" "))
-                    text: store.askKind !== "password" ? store.askText
-                        : wrong ? "Неверный пароль, попробуйте ещё раз" : "Введите пароль, чтобы продолжить"
-                    textFormat: Text.PlainText
-                    color: Style.text
-                    font.pixelSize: 13
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                }
-                RowLayout {
-                    ArField {
-                        id: reply
-                        visible: store.askKind !== "yesno"
-                        Layout.fillWidth: true
-                        echoMode: store.askKind === "password" ? TextInput.Password : TextInput.Normal
-                        placeholderText: store.askKind === "password" ? "пароль" : "ответ (пусто — по умолчанию)"
-                        onAccepted: send.clicked()
-                    }
-                    Item { Layout.fillWidth: true; visible: store.askKind === "yesno" }
-                    ArButton {
-                        id: send
-                        visible: store.askKind !== "yesno"
-                        primary: true
-                        text: "OK"
-                        onClicked: { const value = reply.text; reply.text = ""; store.answer(value) }
-                    }
-                    ArButton { visible: store.askKind === "yesno"; primary: true; text: "Да"; onClicked: store.answer("y") }
-                    ArButton { visible: store.askKind === "yesno"; text: "Нет"; onClicked: store.answer("n") }
-                    ArButton { text: "Отменить установку"; onClicked: { reply.text = ""; store.answer("\x03") } }
-                }
-            }
         }
         Text {
             visible: card.mine && store.result !== ""
-            text: store.result === "ok" ? "Готово" : "Не получилось. Если пакет не скачался, сначала обновите систему: sudo pacman -Syu"
+            text: store.resultText
             color: store.result === "ok" ? Style.accent : "#E0707A"
             font.pixelSize: 14
             wrapMode: Text.Wrap

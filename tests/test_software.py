@@ -17,6 +17,20 @@ class Software(unittest.TestCase):
         self.assertNotIn("firefox", sw.by_source(sw.defaults()).get("pacman", []))
         self.assertEqual(sw.by_source({"Steam", "Zen"}), {"pacman": ["steam"], "aur": ["zen-browser-bin"]})
 
+    def test_every_program_has_tags(self):
+        names = {s.name for s in sw.SOFTWARE}
+        self.assertEqual(set(sw.TAGS), names)                   # опечаток в названиях нет
+        self.assertEqual(set(sw.CATEGORY_TAGS), set(sw.CATEGORIES))
+        for soft in sw.SOFTWARE:
+            found = sw.tags(soft)
+            self.assertEqual(found[0], soft.cat)
+            self.assertEqual(len(found), len(set(found)))
+        by = {s.name: s for s in sw.SOFTWARE}
+        self.assertIn("VPN", sw.tags(by["Happ"]))
+        self.assertIn("прокси", sw.tags(by["Happ"]))
+        self.assertIn("интернет", sw.tags(by["Firefox"]))
+        self.assertIn("браузер", sw.tags(by["Firefox"]))
+
 
 if __name__ == "__main__":
     unittest.main()

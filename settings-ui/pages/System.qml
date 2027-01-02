@@ -14,7 +14,35 @@ ArScrollView {
     property var info: ({})
     property string version: ""
     property bool update: false
+    property string settingsStatus: ""
     readonly property bool laptop: UPower.displayDevice !== null && UPower.displayDevice.isLaptopBattery
+
+    function runSettings(mode) {
+        if (!page.app || settingsTool.running) return
+        page.settingsStatus = mode === "export" ? "Сохраняю…" : "Загружаю…"
+        settingsTool.mode = mode
+        settingsTool.command = [page.app.root + "/bin/arven-apply", mode === "export" ? "--export" : "--import"]
+        settingsTool.running = true
+    }
+
+    Process {
+        id: settingsTool
+        property string mode: ""
+        stdout: StdioCollector { id: settingsOut }
+        stderr: StdioCollector { id: settingsErr }
+        onExited: exitCode => {
+            if (exitCode === 0) {
+                if (settingsTool.mode === "export") {
+                    page.settingsStatus = "Настройки сохранены в ~/arven-settings.json"
+                } else {
+                    page.settingsStatus = "Настройки загружены из ~/arven-settings.json"
+                    if (page.app) page.app.reloadSettings()
+                }
+            } else {
+                page.settingsStatus = (settingsErr.text || settingsOut.text).trim() || "Не получилось"
+            }
+        }
+    }
 
     Process {
         running: true
@@ -157,6 +185,50 @@ ArScrollView {
                 enabled: page.update
                 cursorShape: page.update ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: Quickshell.execDetached(["quickshell", "-p", page.app.root + "/update-ui"])
+            }
+        }
+
+        // экспорт и импорт всех настроек одним файлом
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: backup.implicitHeight + 28
+            radius: 20
+            color: Style.card
+            ColumnLayout {
+                id: backup
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
+                spacing: 10
+                Text { text: "Настройки"; color: Style.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+                Text {
+                    Layout.fillWidth: true
+                    text: "Экспорт и импорт всех настроек Arven одним файлом ~/arven-settings.json."
+                    color: Style.muted
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                }
+                RowLayout {
+                    spacing: 8
+                    ArButton {
+                        text: "Экспорт настроек"
+                        primary: true
+                        enabled: page.app !== undefined && page.app !== null && !settingsTool.running
+                        onClicked: page.runSettings("export")
+                    }
+                    ArButton {
+                        text: "Импорт настроек"
+                        enabled: page.app !== undefined && page.app !== null && !settingsTool.running
+                        onClicked: page.runSettings("import")
+                    }
+                }
+                Text {
+                    visible: page.settingsStatus !== ""
+                    Layout.fillWidth: true
+                    text: page.settingsStatus
+                    textFormat: Text.PlainText
+                    color: Style.muted
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                }
             }
         }
     }

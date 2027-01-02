@@ -5,13 +5,26 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.Notifications
 import "ui"
+import "js/Sound.js" as Sound
 
-// Уведомления: карточки в правом верхнем углу.
+// Уведомления: карточки в правом верхнем углу и история в «Пуске».
+// История хранится в ~/.local/state/arven/notifications.json и переживает перезапуск.
 Scope {
     id: root
     property var shell
     property bool quiet: false   // «не беспокоить»: показываются только срочные
-    property var history: []     // для списка в «Пуске», новые сверху; живёт до перезапуска оболочки
+    property var history: []     // для списка в «Пуске», новые сверху
+    property bool ready: false
+
+    readonly property string historyDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+                                         + "/arven"
+    readonly property string historyPath: historyDir + "/notifications.json"
+    property bool dirReady: false
+
+    function save() {
+        if (!root.ready) return
+        try { historyFile.setText(JSON.stringify(root.history)) } catch (error) { console.warn(error) }
+    }
 
     // копируем текст: сам объект уведомления пропадает вместе с карточкой
     function remember(notification) {
@@ -20,13 +33,57 @@ Scope {
         const icon = notification.appIcon || notification.desktopEntry
         const entry = { id: notification.id, title: notification.summary || notification.appName, body: notification.body,
                         picture: own ? image : icon ? Quickshell.iconPath(icon, true) : "",
-                        time: Qt.formatDateTime(new Date(), "HH:mm") }
+                        time: Qt.formatDateTime(new Date(), "HH:mm"), stamp: Date.now() }
         history = [entry].concat(history.filter(old => old.id !== entry.id)).slice(0, 50)
+        save()
     }
 
     function clear() {
         history = []
+        save()
         for (const notification of Array.from(server.trackedNotifications.values)) notification.dismiss()
+    }
+
+    // FileView не создаёт папку сам: без неё история не сохранится
+    Process {
+        id: makeDir
+        command: ["mkdir", "-p", root.historyDir]
+        onExited: {
+            root.dirReady = true
+            historyFile.reload()
+        }
+    }
+
+    FileView {
+        id: historyFile
+        path: root.historyPath
+        blockLoading: true
+        blockWrites: false
+        atomicWrites: true
+        printErrors: false
+        onLoaded: {
+            try {
+                const parsed = JSON.parse(text())
+                if (Array.isArray(parsed)) {
+                    const loaded = parsed.filter(entry => entry && typeof entry === "object" && entry.title)
+                        .map(entry => ({ id: Number(entry.id) || 0, title: String(entry.title),
+                            body: String(entry.body || ""), picture: String(entry.picture || ""),
+                            time: String(entry.time || ""), stamp: Number(entry.stamp) || 0 }))
+                    const current = root.history.slice()
+                    const older = loaded.filter(entry => !entry.id || !current.some(item => item.id === entry.id))
+                    root.history = current.concat(older).slice(0, 50)
+                }
+            } catch (error) { console.warn(error) }
+            root.ready = true
+        }
+        onLoadFailed: {
+            if (!root.dirReady) {
+                if (!makeDir.running) makeDir.running = true
+                return
+            }
+            root.ready = true
+            if (root.history.length) root.save()
+        }
     }
 
     NotificationServer {
@@ -36,8 +93,12 @@ Scope {
         imageSupported: true
         onNotification: notification => {
             if (!notification.transient) root.remember(notification)   // в «не беспокоить» тоже запоминаем
-            if (!root.quiet || notification.urgency === NotificationUrgency.Critical)
-                notification.tracked = true
+            const critical = notification.urgency === NotificationUrgency.Critical
+            if (!root.quiet || critical) notification.tracked = true
+            if (root.shell && (!root.quiet || critical) && Sound.want(root.shell.settings)) {
+                const command = Sound.command(Number(root.shell.settings.sound.volume))
+                if (command) Quickshell.execDetached(["sh", "-c", command])
+            }
         }
     }
 

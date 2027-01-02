@@ -40,6 +40,8 @@ Scope {
         else run(["nmcli", "device", "wifi", "connect", ssid], "Подключаюсь к " + ssid + "…", ssid)
     }
     function disconnect() { if (wifi) run(["nmcli", "device", "disconnect", wifi.device], "Отключаюсь…") }
+    function connectWired() { if (wired) run(["nmcli", "device", "connect", wired.device], "Подключаю кабель…") }
+    function disconnectWired() { if (wired) run(["nmcli", "device", "disconnect", wired.device], "Отключаю кабель…") }
     function forget(ssid) { run(["nmcli", "connection", "delete", "id", ssid], "Забываю " + ssid + "…") }
     function toggle(on) { run(["nmcli", "radio", "wifi", on ? "on" : "off"], "") }
     function rescan() {

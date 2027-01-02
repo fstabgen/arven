@@ -4,12 +4,35 @@ import QtQuick.Layouts
 import Quickshell.Services.Pipewire
 import "../ui"
 
-// Выход, микрофон и громкость каждой программы. Всё меняется сразу.
+// Выход, микрофон, громкость программ и звук событий. Всё меняется сразу.
 ArScrollView {
     id: page
+    property var app
+    property bool events: true
+    property int eventVolume: 70
     readonly property var devices: Pipewire.nodes.values.filter(node => node.audio && !node.isStream)
     // программы, которые сейчас играют в выбранный выход
     readonly property var players: links.linkGroups.map(group => group.source).filter(node => node && node.audio)
+
+    function loadSound() {
+        if (!page.app) return
+        page.events = page.app.read("sound.events") !== false
+        page.eventVolume = Number(page.app.read("sound.volume") ?? 70)
+    }
+    function commit() {
+        if (!page.app) return
+        page.app.write("sound.events", page.events)
+        page.app.write("sound.volume", page.eventVolume)
+        page.app.apply()
+    }
+    onAppChanged: loadSound()
+    Component.onCompleted: loadSound()
+
+    Timer {
+        id: quietSave
+        interval: 180
+        onTriggered: page.commit()
+    }
 
     PwNodeLinkTracker { id: links; node: Pipewire.defaultAudioSink }
     PwObjectTracker { objects: page.devices.concat(page.players) }
@@ -44,6 +67,64 @@ ArScrollView {
     ColumnLayout {
         width: page.availableWidth
         spacing: 8
+
+        // звук уведомлений и других событий оболочки
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: eventCard.implicitHeight + 28
+            radius: Style.radius
+            color: Style.card
+            ColumnLayout {
+                id: eventCard
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+                spacing: 10
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text { text: "Звук событий"; color: Style.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "короткий сигнал при уведомлениях"
+                            color: Style.muted
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                    ArSwitch {
+                        checked: page.events
+                        onToggled: {
+                            page.events = checked
+                            page.commit()
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: page.events
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text { text: "Громкость"; color: Style.muted; font.pixelSize: 13 }
+                    ArSlider {
+                        Layout.fillWidth: true
+                        value: page.eventVolume / 100
+                        onMoved: next => {
+                            page.eventVolume = Math.round(next * 100)
+                            if (page.app) page.app.write("sound.volume", page.eventVolume)
+                            quietSave.restart()
+                        }
+                    }
+                    Text {
+                        text: page.eventVolume + "%"
+                        color: Style.text
+                        font.pixelSize: 13
+                        horizontalAlignment: Text.AlignRight
+                        Layout.preferredWidth: 42
+                    }
+                }
+            }
+        }
 
         Repeater {
             model: [{ title: "Выход", sink: true }, { title: "Микрофон", sink: false }]

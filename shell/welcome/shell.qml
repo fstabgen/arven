@@ -1,15 +1,20 @@
 import QtQuick
 import QtQuick.Shapes
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
+import "../js/Sound.js" as Sound
 
-// Приветствие при первом входе: ноутбук, три карточки и выход в рабочий стол.
+// Приветствие при первом входе: ноутбук, три карточки, чек-лист и выход в рабочий стол.
 // Запускается через bin/arven-welcome, Esc пропускает.
 ShellRoot {
+    id: app
+    readonly property string root: Quickshell.env("ARVEN_DIR") || (Quickshell.shellDir + "/..")
+
     function finish() {
         // метка: в следующий раз не показывать
-        Quickshell.execDetached(["sh", "-c", 'mkdir -p "$(dirname "$1")" && : >"$1"', "sh",
-                                 Quickshell.env("ARVEN_MARK")])
+        const mark = Quickshell.env("ARVEN_MARK")
+        if (mark) Quickshell.execDetached(["sh", "-c", 'mkdir -p "$(dirname "$1")" && : >"$1"', "sh", mark])
         Qt.quit()
     }
 
@@ -46,6 +51,103 @@ ShellRoot {
             property bool done: false    // карточки кончились
             property bool canLeave: false
             property real zoom: 1
+
+            // ── чек-лист после карточек ──
+            property bool checklist: false
+            property bool netDone: false
+            property string netText: "проверяю подключение…"
+            property bool soundDone: false
+            property string soundText: ""
+            property bool wallDone: false
+            property string wallText: ""
+            property bool updateDone: false
+            property string updateText: ""
+
+            function checkNet() {
+                if (netCheck.running) return
+                netText = "проверяю…"
+                netCheck.running = true
+            }
+            function checkSound() {
+                if (soundInfo.running) return
+                soundText = "смотрю громкость…"
+                soundInfo.running = true
+            }
+            function playSound() {
+                if (soundPlay.running) return
+                soundText = "играет сигнал…"
+                soundPlay.running = true
+            }
+            function openWallpapers() {
+                Quickshell.execDetached(["env", "ARVEN_PAGE=Обои и цвета", "quickshell", "-p", app.root + "/settings-ui"])
+                wallDone = true
+                wallText = "настройки открыты в соседнем окне"
+            }
+            function openUpdates() {
+                Quickshell.execDetached(["quickshell", "-p", app.root + "/update-ui"])
+                updateDone = true
+                updateText = "окно обновлений открыто"
+            }
+            onChecklistChanged: if (checklist) { checkNet(); checkSound() }
+
+            // интернет: состояние NetworkManager и проверка связи
+            Process {
+                id: netCheck
+                command: ["sh", "-c", "nmcli -t -f STATE general 2>/dev/null; nmcli networking connectivity check 2>/dev/null"]
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        const lines = text.split("\n").map(line => line.trim()).filter(line => line)
+                        const state = lines[0] || "", connectivity = lines[1] || ""
+                        if (state === "connected" || connectivity === "full" || connectivity === "limited") {
+                            scene.netDone = true
+                            scene.netText = connectivity === "limited" ? "подключено, связь ограничена" : "подключено"
+                        } else if (state === "connecting") {
+                            scene.netDone = false
+                            scene.netText = "подключается…"
+                        } else {
+                            scene.netDone = false
+                            scene.netText = state === "" && connectivity === "" ? "не удалось проверить сеть" : "нет подключения"
+                        }
+                    }
+                }
+            }
+            // звук: громкость выхода
+            Process {
+                id: soundInfo
+                command: ["sh", "-c", "if command -v wpctl >/dev/null 2>&1; then wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; "
+                    + "elif command -v pactl >/dev/null 2>&1; then pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null; fi"]
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        let percent = -1
+                        const first = /Volume:\s*([\d.,]+)/.exec(text)
+                        if (first) percent = Math.round(Number(first[1].replace(",", ".")) * 100)
+                        else {
+                            const second = /(\d+)%/.exec(text)
+                            if (second) percent = Number(second[1])
+                        }
+                        if (percent >= 0) {
+                            scene.soundText = "громкость " + percent + "%"
+                            scene.soundDone = true
+                        } else {
+                            scene.soundText = "выход не найден"
+                            scene.soundDone = false
+                        }
+                    }
+                }
+            }
+            // звук: короткий сигнал для проверки
+            Process {
+                id: soundPlay
+                command: ["sh", "-c", Sound.command(70)]
+                onExited: exitCode => {
+                    if (exitCode === 0) {
+                        scene.soundDone = true
+                        scene.soundText = "сигнал проигран"
+                    } else {
+                        scene.soundText = "не удалось воспроизвести"
+                    }
+                }
+            }
 
             Component.onCompleted: { forceActiveFocus(); intro.start() }
 
@@ -527,10 +629,162 @@ ShellRoot {
             SequentialAnimation {
                 id: finale
                 PauseAnimation { duration: 700 }
-                ScriptAction { script: { device.x = 640; device.turn = 0; device.size = 1.1; logo.small = true } }
-                NumberAnimation { target: device; property: "y"; to: 500; duration: 900; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: device; property: "lid"; to: 1; duration: 1050; easing.type: Easing.InOutCubic }
-                ScriptAction { script: scene.canLeave = true }
+                ScriptAction { script: { logo.small = true } }
+                ParallelAnimation {
+                    NumberAnimation { target: device; property: "x"; to: 330; duration: 900; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: device; property: "y"; to: 470; duration: 900; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: device; property: "size"; to: 0.82; duration: 900; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: device; property: "turn"; to: 0; duration: 900; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: device; property: "lid"; to: 1; duration: 1050; easing.type: Easing.InOutCubic }
+                }
+                ScriptAction { script: { scene.canLeave = true; scene.checklist = true } }
+            }
+
+            // шаг чек-листа: галочка, название, подпись и кнопка действия
+            component Step: Item {
+                id: step
+                property string title
+                property string note
+                property string action: ""
+                property bool done: false
+                signal pressed()
+                width: 440
+                height: 62
+                Rectangle {
+                    x: 0; y: 13; width: 20; height: 20; radius: 10
+                    color: step.done ? "white" : "black"
+                    border.width: 2
+                    border.color: "white"
+                    Text {
+                        anchors.centerIn: parent
+                        visible: step.done
+                        text: "✓"
+                        color: "black"
+                        font.pixelSize: 13
+                        font.weight: Font.Bold
+                    }
+                }
+                Column {
+                    x: 34; y: 5; width: 270; spacing: 1
+                    Text { text: step.title; color: "white"; font.pixelSize: 17; font.weight: Font.DemiBold }
+                    Text {
+                        width: 270
+                        text: step.note
+                        visible: text !== ""
+                        color: "#a6a6a6"
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+                }
+                Rectangle {
+                    visible: step.action !== ""
+                    x: step.width - width; y: 14
+                    width: actionLabel.implicitWidth + 28
+                    height: 32
+                    radius: 16
+                    color: actionArea.containsMouse ? "white" : "black"
+                    border.width: 1.5
+                    border.color: "white"
+                    Text {
+                        id: actionLabel
+                        anchors.centerIn: parent
+                        text: step.action
+                        color: actionArea.containsMouse ? "black" : "white"
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        id: actionArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: step.pressed()
+                    }
+                }
+            }
+
+            // чек-лист после карточек
+            Rectangle {
+                id: checklistCard
+                visible: scene.checklist
+                opacity: scene.checklist ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 600 } }
+                x: 670; y: 120; width: 520; height: 480
+                radius: 26
+                color: "black"
+                border.width: 2
+                border.color: "white"
+
+                Column {
+                    x: 40; y: 32; width: 440; spacing: 0
+                    Text {
+                        text: "Всё готово к работе"
+                        color: "white"
+                        font.pixelSize: 28
+                        font.weight: Font.DemiBold
+                    }
+                    Item { width: 1; height: 8 }
+                    Text {
+                        width: 440
+                        text: "проверьте главное — или сразу начинайте"
+                        color: "#a6a6a6"
+                        font.pixelSize: 14
+                    }
+                    Item { width: 1; height: 10 }
+                    Step {
+                        title: "Интернет"
+                        note: scene.netText
+                        action: "Проверить"
+                        done: scene.netDone
+                        onPressed: scene.checkNet()
+                    }
+                    Step {
+                        title: "Звук"
+                        note: scene.soundText !== "" ? scene.soundText : "колонки или наушники"
+                        action: "Проверить звук"
+                        done: scene.soundDone
+                        onPressed: scene.playSound()
+                    }
+                    Step {
+                        title: "Обои"
+                        note: scene.wallText !== "" ? scene.wallText : "выберите фон и цвета"
+                        action: "Выбрать"
+                        done: scene.wallDone
+                        onPressed: scene.openWallpapers()
+                    }
+                    Step {
+                        title: "Обновления"
+                        note: scene.updateText !== "" ? scene.updateText : "проверьте обновления Arven"
+                        action: "Открыть"
+                        done: scene.updateDone
+                        onPressed: scene.openUpdates()
+                    }
+                    Item { width: 1; height: 8 }
+                    Rectangle {
+                        width: 440
+                        height: 46
+                        radius: 23
+                        color: startArea.containsMouse ? "white" : "black"
+                        border.width: 2
+                        border.color: "white"
+                        scale: startArea.pressed ? 0.97 : 1
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "начать работу"
+                            color: startArea.containsMouse ? "black" : "white"
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            id: startArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: leave.start()
+                        }
+                    }
+                }
             }
 
             // приближаемся к экрану, чёрный фон тает, под ним настоящий рабочий стол
