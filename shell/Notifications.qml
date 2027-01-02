@@ -13,9 +13,29 @@ import "js/Sound.js" as Sound
 Scope {
     id: root
     property var shell
-    property bool quiet: false   // «не беспокоить»: показываются только срочные
+    property int nowMinutes: 0
+    readonly property var options: shell && shell.settings && shell.settings.notifications
+                                    ? shell.settings.notifications : ({ quiet: false, schedule: false, from: "23:00", to: "07:00" })
+    // «не беспокоить»: вручную или по расписанию; показываются только срочные
+    readonly property bool quiet: Sound.quiet(options, nowMinutes)
     property var history: []     // для списка в «Пуске», новые сверху
     property bool ready: false
+
+    Timer {
+        interval: 15000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            const now = new Date()
+            root.nowMinutes = now.getHours() * 60 + now.getMinutes()
+        }
+    }
+
+    function toggleQuiet() {
+        if (!root.shell) return
+        root.shell.save(s => { s.notifications.quiet = !(s.notifications.quiet === true) })
+    }
 
     readonly property string historyDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
                                          + "/arven"
@@ -96,7 +116,8 @@ Scope {
             if (!notification.transient) root.remember(notification)   // в «не беспокоить» тоже запоминаем
             const critical = notification.urgency === NotificationUrgency.Critical
             if (!root.quiet || critical) notification.tracked = true
-            if (root.shell && (!root.quiet || critical) && Sound.want(root.shell.settings)) {
+            if (root.shell && (!root.quiet || critical)
+                    && Sound.want(root.shell.settings, notification.appName || notification.desktopEntry || "")) {
                 const command = Sound.command(Number(root.shell.settings.sound.volume))
                 if (command) Quickshell.execDetached(["sh", "-c", command])
             }

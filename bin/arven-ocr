@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Распознаёт текст с выделенной области экрана и кладёт его в буфер обмена.
+# Нужны grim, slurp, wl-copy и tesseract с языковыми пакетами (rus, eng).
+set -euo pipefail
+
+told() { notify-send -a Arven "Распознавание текста" "$1" || true; }
+
+if ! command -v tesseract >/dev/null 2>&1; then
+    told "Не установлен tesseract: sudo pacman -S tesseract tesseract-data-rus tesseract-data-eng"
+    exit 1
+fi
+if ! command -v grim >/dev/null 2>&1 || ! command -v slurp >/dev/null 2>&1; then
+    told "Нужны grim и slurp для снимка области экрана"
+    exit 1
+fi
+
+area=$(slurp 2>/dev/null) || exit 0
+[[ -n $area ]] || exit 0
+
+folder="${XDG_RUNTIME_DIR:-/tmp}"
+file="$folder/arven-ocr-$$.png"
+trap 'rm -f "$file"' EXIT
+grim -g "$area" "$file"
+
+langs=""
+while IFS= read -r lang; do
+    case $lang in
+        rus|eng) langs="${langs:+$langs+}$lang" ;;
+    esac
+done < <(tesseract --list-langs 2>/dev/null | tail -n +2)
+[[ -n $langs ]] || langs="eng"
+
+text=$(tesseract "$file" stdout -l "$langs" --psm 6 2>/dev/null || true)
+text=$(printf '%s' "$text" | sed -e 's/[[:space:]]*$//' | sed -e '/^$/N;/^\n$/D')
+if [[ -z ${text//[[:space:]]/} ]]; then
+    told "Текст не найден"
+    exit 0
+fi
+if command -v wl-copy >/dev/null 2>&1; then
+    printf '%s\n' "$text" | wl-copy
+    told "Текст скопирован в буфер обмена"
+else
+    told "Нет wl-copy, чтобы скопировать текст"
+fi

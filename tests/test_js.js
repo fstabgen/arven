@@ -28,7 +28,8 @@ assert.strictEqual(H.gpu("NVIDIA Corporation GA106M [GeForce RTX 3060 Mobile / M
 assert.strictEqual(H.gpu("Red Hat, Inc. Virtio 1.0 GPU (rev 01)"), "Red Hat, Inc. Virtio 1.0 GPU")
 assert.strictEqual(H.parse("host=a\ngpu=Intel Corporation HD Graphics 620\ngpu=NVIDIA Corporation GM108M [GeForce 940MX]\n").gpu,
     "Intel HD Graphics 620\nNVIDIA GeForce 940MX")
-const S = load("Search.js", "layoutSwap, calc, rank, frequent, remember")
+const S = load("Search.js", "layoutSwap, calc, convert, rank, frequent, remember")
+const U = load("Usage.js", "parseStat, cpu, memory")
 const T = load("Tiles.js", "pack, drop, remove, ungroup")
 const D = load("Dock.js", "items, covered")
 const entries = { kitty: { id: "kitty", icon: "kitty" }, files: { id: "files", icon: "folder" } }
@@ -102,7 +103,7 @@ assert.deepStrictEqual({ ...C.marks(events) }, { "2027-02-03": true, "2027-02-01
 assert.ok(C.compare({ date: "2027-01-01", time: "" }, { date: "2027-01-01", time: "10:00" }) > 0)
 
 // звук событий
-const Aud = load("Sound.js", "command, want")
+const Aud = load("Sound.js", "command, want, muted, quiet")
 assert.strictEqual(Aud.command(0), "")
 assert.strictEqual(Aud.command(-5), "")
 const soundCmd = Aud.command(50)
@@ -115,6 +116,37 @@ assert.strictEqual(Aud.want({ sound: { events: true, volume: 0 } }), false)
 assert.strictEqual(Aud.want({ sound: { events: false, volume: 70 } }), false)
 assert.strictEqual(Aud.want(null), false)
 assert.strictEqual(Aud.want({}), false)
+// звук по приложениям
+const mutedSettings = { sound: { events: true, volume: 70, muted_apps: ["Telegram", "  discord "] } }
+assert.strictEqual(Aud.muted(mutedSettings, "telegram"), true)
+assert.strictEqual(Aud.muted(mutedSettings, "Discord"), true)
+assert.strictEqual(Aud.muted(mutedSettings, "Firefox"), false)
+assert.strictEqual(Aud.muted(mutedSettings, ""), false)
+assert.strictEqual(Aud.want(mutedSettings, "Telegram"), false)
+assert.strictEqual(Aud.want(mutedSettings, "Firefox"), true)
+assert.strictEqual(Aud.want({ sound: { events: true, volume: 70 } }, "Telegram"), true)
+// «не беспокоить»: вручную и по расписанию
+assert.strictEqual(Aud.quiet(null, 0), false)
+assert.strictEqual(Aud.quiet({ quiet: false, schedule: false }, 600), false)
+assert.strictEqual(Aud.quiet({ quiet: true, schedule: false }, 600), true)
+const overnight = { quiet: false, schedule: true, from: "23:00", to: "07:00" }
+assert.strictEqual(Aud.quiet(overnight, 23 * 60), true)
+assert.strictEqual(Aud.quiet(overnight, 23 * 60 + 30), true)
+assert.strictEqual(Aud.quiet(overnight, 6 * 60 + 59), true)
+assert.strictEqual(Aud.quiet(overnight, 7 * 60), false)
+assert.strictEqual(Aud.quiet(overnight, 12 * 60), false)
+assert.strictEqual(Aud.quiet({ schedule: true, from: "13:00", to: "14:00" }, 13 * 60 + 30), true)
+assert.strictEqual(Aud.quiet({ schedule: true, from: "13:00", to: "14:00" }, 14 * 60), false)
+assert.strictEqual(Aud.quiet({ schedule: true, from: "плохо", to: "07:00" }, 60), false)
+// виджет загрузки CPU/памяти
+const stat = U.parseStat("cpu  100 0 50 850 0 0 0 0 0 0\nMemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n")
+assert.deepStrictEqual(stat, { total: 1000, idle: 850, totalMem: 16000000, availMem: 8000000 })
+const stat2 = U.parseStat("cpu  200 0 100 1700 0 0 0 0 0 0\nMemTotal:       16000000 kB\nMemAvailable:    4000000 kB\n")
+assert.strictEqual(U.cpu(stat, stat2), 15)
+assert.strictEqual(U.cpu(stat, stat), 0)
+assert.strictEqual(U.memory(stat), 50)
+assert.strictEqual(U.memory(stat2), 75)
+assert.strictEqual(U.memory({ totalMem: 0, availMem: 0 }), 0)
 
 const apps = [{ name: "Files", id: "files" }, { name: "Firefox", id: "firefox" }, { name: "Profile Editor", id: "profile" }]
 const now = Date.now()
@@ -128,6 +160,15 @@ assert.strictEqual(S.rank("fir", apps, 10, usage, now)[0].name, "Firefox")
 assert.deepStrictEqual(S.frequent(apps, usage, 2, now).map(a => a.id), ["profile", "firefox"])
 assert.strictEqual(S.calc("2+2*2"), "6")
 assert.strictEqual(S.calc("process.exit()"), null)
+assert.strictEqual(S.convert("2 км в м"), "2000 м")
+assert.strictEqual(S.convert("5 футов в см"), "152.4 см")
+assert.strictEqual(S.convert("1 кг в г"), "1000 г")
+assert.strictEqual(S.convert("1 гб в мб"), "1024 мб")
+assert.strictEqual(S.convert("100 c в f"), "212 f")
+assert.strictEqual(S.convert("0 f в c"), "-17.77777778 c")
+assert.strictEqual(S.convert("10 usd в rub"), null)
+assert.strictEqual(S.convert("5 км в кг"), null)
+assert.strictEqual(S.convert("просто текст"), null)
 
 const tiles = [{ type: "clock" }, { type: "weather" }, { type: "app", id: "a" }, { type: "app", id: "b" }]
 assert.deepStrictEqual(T.pack(tiles, 4).places.map(p => [p.x, p.y]), [[0, 0], [2, 0], [0, 2], [1, 2]])

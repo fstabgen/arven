@@ -30,9 +30,11 @@ ShellRoot {
         "System.qml": "о компьютере версия обновление процессор память диск ядро экспорт импорт сохранить загрузить настройки файл",
         "Cursor.qml": "мышь указатель тема размер bibata",
         "Displays.qml": "монитор разрешение масштаб частота герцы ночной свет",
-        "Sound.qml": "громкость микрофон динамики наушники события звук уведомления",
-        "Appearance.qml": "значки иконки тема шрифт шрифты интерфейс papirus",
-        "Горячие клавиши": "горячие клавиши сочетания клавиатура шорткаты клавиши звук яркость сетка",
+        "Sound.qml": "громкость микрофон динамики наушники события звук уведомления не беспокоить тихие приложения расписание",
+        "Appearance.qml": "значки иконки тема шрифт шрифты интерфейс papirus масштаб размер шрифта",
+        "Горячие клавиши": "горячие клавиши сочетания клавиатура шорткаты клавиши звук яркость сетка окна пресеты ocr текст",
+        "Autostart.qml": "автозапуск автозагрузка запуск при входе команды буфер обмена",
+        "Printers.qml": "принтеры печать cups принтер сканер",
         "Wifi.qml": "вайфай сеть интернет пароль",
         "Bluetooth.qml": "блютуз наушники мышь устройства"
     })
@@ -124,7 +126,9 @@ ShellRoot {
             { group: "Раскладка", path: "keyboard.layouts", label: "Раскладки", type: "layouts" },
             { group: "Раскладка", path: "keyboard.switch", label: "Переключение раскладок", type: "switch" },
             { group: "Мышь и тачпад", path: "mouse.accel_profile", label: "Ускорение мыши", type: "choice", options: ["flat", "adaptive"] },
-            { group: "Мышь и тачпад", path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" }
+            { group: "Мышь и тачпад", path: "mouse.natural_scroll_touchpad", label: "Естественная прокрутка тачпада", type: "bool" },
+            { group: "Жесты тачпада", path: "touchpad.gestures", label: "Свайпы тачпада для переключения столов", type: "bool" },
+            { group: "Жесты тачпада", path: "touchpad.fingers", label: "Пальцев для свайпа (3 или 4)", type: "int", from: 3, to: 4 }
         ] },
         { category: "Устройства", title: "Горячие клавиши", icon: "M4 6h16v12H4zM7 10h1M11 10h1M15 10h1M7 14h10", fields: [
             { group: "Запуск и окна", path: "keys.terminal", label: "Терминал", type: "key" },
@@ -137,6 +141,7 @@ ShellRoot {
             { group: "Система", path: "keys.lock", label: "Блокировка", type: "key" },
             { group: "Система", path: "keys.screenshot", label: "Снимок области", type: "key" },
             { group: "Система", path: "keys.screenshot_full", label: "Снимок экрана", type: "key" },
+            { group: "Система", path: "keys.ocr", label: "Распознать текст со скриншота", type: "key" },
             { group: "Система", path: "keys.clipboard", label: "История буфера", type: "key" },
             { group: "Система", path: "keys.overview", label: "Обзор столов (держать)", type: "key" },
             { group: "Система", path: "keys.server", label: "Серверный режим", type: "key" },
@@ -153,22 +158,28 @@ ShellRoot {
             { group: "Столы и сетка", path: "keys.grid_left", label: "Окно в левую половину", type: "key" },
             { group: "Столы и сетка", path: "keys.grid_right", label: "Окно в правую половину", type: "key" },
             { group: "Столы и сетка", path: "keys.grid_up", label: "Окно в центр", type: "key" },
-            { group: "Столы и сетка", path: "keys.grid_down", label: "Вернуть окно из сетки", type: "key" }
+            { group: "Столы и сетка", path: "keys.grid_down", label: "Вернуть окно из сетки", type: "key" },
+            { group: "Пресеты окон", path: "keys.grid_top", label: "Окно в верхнюю половину", type: "key" },
+            { group: "Пресеты окон", path: "keys.grid_bottom", label: "Окно в нижнюю половину", type: "key" },
+            { group: "Пресеты окон", path: "keys.grid_tl", label: "Окно в левый верхний угол", type: "key" },
+            { group: "Пресеты окон", path: "keys.grid_tr", label: "Окно в правый верхний угол", type: "key" },
+            { group: "Пресеты окон", path: "keys.grid_bl", label: "Окно в левый нижний угол", type: "key" },
+            { group: "Пресеты окон", path: "keys.grid_br", label: "Окно в правый нижний угол", type: "key" }
         ] },
         { category: "Система", title: "Питание", icon: "M12 3v8M7 6a8 8 0 1 0 10 0", fields: [
             { group: "Режим", path: "power", label: "Режим", type: "profile" },
             { group: "Простой", path: "power.screen_off_min", label: "Гасить экран через, мин (0 = никогда)", type: "int", from: 0, to: 240 },
             { group: "Простой", path: "power.sleep_min", label: "Усыплять через, мин (0 = никогда)", type: "int", from: 0, to: 480, step: 5 }
         ] },
-        { category: "Система", title: "Программы", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
+        { category: "Система", title: "Приложения по умолчанию", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5", fields: [
             { group: "По умолчанию", path: "apps.terminal", label: "Терминал" },
             { group: "По умолчанию", path: "apps.browser", label: "Браузер" },
             { group: "По умолчанию", path: "apps.files", label: "Файловый менеджер (пусто = системный)" },
             { group: "По умолчанию", path: "apps.lock", label: "Блокировка" },
-            { group: "Запуск и буфер", path: "autostart", label: "Автозапуск, по строке на команду", type: "lines" },
-            { group: "Запуск и буфер", path: "clipboard.enabled", label: "История буфера обмена", type: "bool" },
-            { group: "Запуск и буфер", path: "clipboard.keep", label: "Помнить историю после выхода", type: "bool" }
-        ] }
+            { group: "По умолчанию", path: "apps.settings", label: "Настройки (пусто = Arven Settings)" }
+        ] },
+        { category: "Система", title: "Автозапуск", icon: "M5 4h14v16H5zM9 8l6 4-6 4z", page: "Autostart.qml", fields: [] },
+        { category: "Система", title: "Принтеры", icon: "M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z", page: "Printers.qml", fields: [] }
     ]
 
     function read(path) {
@@ -607,7 +618,8 @@ ShellRoot {
             readonly property var sides: ["left", "center", "right"]
             titles: ["Слева", "По центру", "Справа"]
             names: ({ launcher: "Пуск", dock: "Док", windows: "Окна", workspaces: "Столы", clock: "Часы",
-                tray: "Трей", layout: "Раскладка", volume: "Громкость", wifi: "Wi-Fi", bluetooth: "Bluetooth", battery: "Батарея", settings: "Настройки", power: "Питание" })
+                tray: "Трей", layout: "Раскладка", volume: "Громкость", wifi: "Wi-Fi", bluetooth: "Bluetooth", battery: "Батарея",
+                settings: "Настройки", power: "Питание", media: "Плеер", usage: "Загрузка" })
             lists: sides.map(side => app.read("panel." + side).split(" ").filter(id => id))
             onEdited: next => sides.forEach((side, i) => app.write("panel." + side, next[i].join(" ")))
         }

@@ -60,7 +60,7 @@ ICONS = {
     "Kodi": "kodi", "Kooha": "kooha", "Flameshot": "flameshot", "Bottles": "bottles",
     "Qalculate!": "qalculate", "Anytype": "anytype", "GNOME Maps": "gnome-maps",
     "Zoom": "zoom", "Teams for Linux": "teams-for-linux", "Flatseal": "com.github.tchx84.Flatseal",
-    "FileZilla": "filezilla",
+    "FileZilla": "filezilla", "Экранная клавиатура": "onboard", "Принтеры": "system-config-printer",
 }
 
 
@@ -92,7 +92,7 @@ def listing():
     packages = lines("pacman", "-Qq")
     flatpaks = lines("flatpak", "list", "--app", "--columns=application")
     return [{"name": s.name, "cat": s.cat, "source": s.source, "about": s.about, "details": s.details, "packages": list(s.packages),
-             "icon": icon(s), "tags": list(sw.tags(s)),
+             "icon": icon(s),
              "installed": is_installed(s, packages, flatpaks)} for s in sw.SOFTWARE]
 
 

@@ -94,7 +94,7 @@ ShellRoot {
         quiet: notifications.quiet
         notices: notifications.history
         onClearNotices: notifications.clear()
-        onQuietRequested: notifications.quiet = !notifications.quiet
+        onQuietRequested: notifications.toggleQuiet()
         onScreenshot: screenshot.open()
         onClipboard: clipboard.toggle()
         onSession: name => curtain.run(name)

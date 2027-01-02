@@ -20,6 +20,10 @@ Scope {
     property var userCommands: []
     property var weather: ({ temperature: "—", text: "Укажи город в настройках", city: null, at: 0 })
     readonly property int speed: shell.settings && shell.settings.animations.enabled ? 160 : 0
+    property var foundFiles: []
+    property string foundFor: ""
+    property string pendingQuery: ""
+    property string searching: ""
 
     property bool quiet: false
     property var notices: []
@@ -39,7 +43,42 @@ Scope {
     }
 
     onSession: active = false
-    onActiveChanged: if (active) { commands.running = true; refreshWeather() }
+    onActiveChanged: {
+        if (active) { commands.running = true; refreshWeather() }
+        else requestFiles("")
+    }
+
+    // ---------- поиск файлов ----------
+    function requestFiles(text) {
+        const query = String(text || "").trim()
+        if (commandMode || query.length < 2) {
+            fileDebounce.stop()
+            foundFiles = []
+            foundFor = ""
+            return
+        }
+        pendingQuery = query
+        fileDebounce.restart()
+    }
+    function runFileSearch() {
+        const query = pendingQuery.trim()
+        if (query.length < 2) return
+        searching = query
+        fileSearch.command = ["sh", "-c",
+            'find "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads" "$HOME/Pictures" "$HOME/Videos" "$HOME/Music" '
+            + '-maxdepth 4 -type f -iname "*$1*" -not -path "*/.*" 2>/dev/null | head -n 20', "sh", query]
+        fileSearch.running = true
+    }
+    Timer { id: fileDebounce; interval: 220; onTriggered: hub.runFileSearch() }
+    Process {
+        id: fileSearch
+        stdout: StdioCollector {
+            onStreamFinished: {
+                hub.foundFiles = text.split("\n").map(line => line.trim()).filter(line => line)
+                hub.foundFor = hub.searching
+            }
+        }
+    }
 
     function count(id) {
         usage = Search.remember(usage, id, Date.now())
@@ -80,7 +119,13 @@ Scope {
         if (query) {
             const rows = Search.rank(query, items, 40, usage, Date.now()).map(row)
             const result = Search.calc(query)
+            const converted = result === null ? Search.convert(query) : null
             if (result !== null) rows.unshift({ kind: "calc", label: "= " + result, value: result })
+            else if (converted !== null) rows.unshift({ kind: "calc", label: "= " + converted, value: converted })
+            if (hub.foundFor === query)
+                for (const path of hub.foundFiles)
+                    rows.push({ kind: "file", label: path.split("/").pop(),
+                                hint: path.replace(Quickshell.env("HOME"), "~"), path: path })
             return rows
         }
         const often = Search.frequent(items, usage, 5, Date.now())
@@ -136,6 +181,11 @@ Scope {
     function activate(row) {
         if (!row || row.kind === "head") return
         if (row.kind === "app") return launch(row.entry)
+        if (row.kind === "file") {
+            Quickshell.execDetached(["xdg-open", row.path])
+            active = false
+            return
+        }
         if (row.kind === "calc") Quickshell.execDetached(["wl-copy", row.value])
         active = false
         if (row.run) row.run()
@@ -330,6 +380,7 @@ Scope {
                                 hub.commandMode = true
                                 text = text.slice(1)
                             }
+                            hub.requestFiles(hub.commandMode ? "" : text)
                             list.currentIndex = window.firstRow()
                         }
                         onAccepted: hub.activate(window.rows[list.currentIndex])
@@ -427,11 +478,13 @@ Scope {
                                 x: 14
                                 anchors.verticalCenter: parent.verticalCenter
                                 implicitSize: 28
-                                visible: row.modelData.kind === "app"
-                                source: visible ? Quickshell.iconPath(row.modelData.entry.icon, "application-x-executable") : ""
+                                visible: row.modelData.kind === "app" || row.modelData.kind === "file"
+                                source: !visible ? "" : row.modelData.kind === "file"
+                                    ? Quickshell.iconPath("text-x-generic", "text-x-generic")
+                                    : Quickshell.iconPath(row.modelData.entry.icon, "application-x-executable")
                             }
                             Text {
-                                x: row.modelData.kind === "app" ? 54 : 16
+                                x: row.modelData.kind === "app" || row.modelData.kind === "file" ? 54 : 16
                                 width: parent.width - x - 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.modelData.label + (row.modelData.hint ? "  <font color='" + Style.muted + "'>— " + row.modelData.hint.replace(/</g, "&lt;") + "</font>" : "")

@@ -8,9 +8,11 @@ import Quickshell.Services.Pipewire
 import Quickshell.Bluetooth
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
+import Quickshell.Services.Mpris
 import QtQuick.Shapes
 import "ui"
 import "js/Dock.js" as Dock
+import "js/Usage.js" as Usage
 
 PanelWindow {
     id: panel
@@ -59,7 +61,8 @@ PanelWindow {
     // Виджеты в настройках перечислены через пробел: так задаются состав и порядок.
     function widgets(text) {
         const known = { launcher: launcher, workspaces: spaces, windows: apps, dock: apps, clock: clock,
-                        tray: tray, layout: keyboard, volume: volume, wifi: wifi, bluetooth: bluetooth, battery: battery, settings: settingsButton, power: power }
+                        tray: tray, layout: keyboard, volume: volume, wifi: wifi, bluetooth: bluetooth, battery: battery,
+                        settings: settingsButton, power: power, media: media, usage: usage }
         return text.split(" ").filter(name => known[name]).map(name => known[name])
     }
 
@@ -832,6 +835,69 @@ PanelWindow {
                                 Label { text: action.modelData.text; color: Style.text }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // мини-плеер: что играет, щелчок — пауза/играть, правая кнопка — следующий трек, колесо — треки
+    Component {
+        id: media
+        Pill {
+            id: playerChip
+            readonly property var list: Mpris.players.values
+            readonly property var player: list.find(item => item.isPlaying) || list[0] || null
+            visible: player !== null
+            implicitWidth: player === null ? 0 : 210
+            onClicked: mouse => {
+                if (!player) return
+                if (mouse.button === Qt.LeftButton) player.togglePlaying()
+                else if (mouse.button === Qt.RightButton) player.next()
+            }
+            onWheel: wheel => {
+                if (!player) return
+                if (wheel.angleDelta.y > 0) player.previous()
+                else player.next()
+            }
+            Label {
+                width: parent.width - 20
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: player ? (player.isPlaying ? "⏸ " : "▶ ") + (player.trackTitle || player.identity || "Плеер") : ""
+            }
+        }
+    }
+
+    // загрузка процессора и памяти
+    Component {
+        id: usage
+        Pill {
+            id: usageChip
+            property var previous: null
+            property int cpu: 0
+            property int mem: 0
+            implicitWidth: 124
+            Label {
+                text: "ЦП " + usageChip.cpu + "% · ОЗУ " + usageChip.mem + "%"
+                font.pixelSize: 12
+            }
+            Timer {
+                interval: 2000
+                running: true
+                repeat: true
+                triggeredOnStart: true
+                onTriggered: usageProc.running = true
+            }
+            Process {
+                id: usageProc
+                command: ["sh", "-c", "head -n1 /proc/stat; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo"]
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        const stat = Usage.parseStat(text)
+                        if (stat.totalMem > 0) usageChip.mem = Usage.memory(stat)
+                        if (usageChip.previous) usageChip.cpu = Usage.cpu(usageChip.previous, stat)
+                        usageChip.previous = stat
                     }
                 }
             }

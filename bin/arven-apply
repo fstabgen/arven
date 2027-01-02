@@ -75,6 +75,9 @@ def check_sound(sound):
         raise ValueError("sound.events: true или false")
     if not 0 <= int(sound.get("volume", 70)) <= 100:
         raise ValueError("sound.volume: от 0 до 100")
+    muted = sound.get("muted_apps", [])
+    if not isinstance(muted, list) or any(not isinstance(name, str) or not name.strip() or len(name) > 120 for name in muted):
+        raise ValueError("sound.muted_apps: ожидался список названий программ")
 
 
 def check_appearance(look):
@@ -86,6 +89,29 @@ def check_appearance(look):
     font = str(look.get("font", ""))
     if not font or len(font) > 80 or any(c in font for c in "\r\n<>\"'&"):
         raise ValueError("appearance.font: странное имя шрифта")
+    if not 8 <= int(look.get("font_size", 10)) <= 18:
+        raise ValueError("appearance.font_size: от 8 до 18")
+    if not 0.75 <= float(look.get("scale", 1)) <= 2:
+        raise ValueError("appearance.scale: от 0.75 до 2")
+
+
+def check_notifications(notes):
+    if not isinstance(notes, dict):
+        raise ValueError("notifications: ожидался объект")
+    if not isinstance(notes.get("quiet"), bool) or not isinstance(notes.get("schedule"), bool):
+        raise ValueError("notifications.quiet и schedule: true или false")
+    for key in ("from", "to"):
+        if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(notes.get(key, ""))):
+            raise ValueError(f"notifications.{key}: время вида 23:00")
+
+
+def check_touchpad(touch):
+    if not isinstance(touch, dict):
+        raise ValueError("touchpad: ожидался объект")
+    if not isinstance(touch.get("gestures"), bool):
+        raise ValueError("touchpad.gestures: true или false")
+    if int(touch.get("fingers", 3)) not in (3, 4):
+        raise ValueError("touchpad.fingers: 3 или 4")
 
 
 def check_calendar(calendar):
@@ -242,9 +268,11 @@ def build(s):
     kind = lambda name: name if anim["enabled"] else "none"
 
     plugins = ["ipc", "ipc-rules", "autostart", "command", "decoration", "move", "resize", "place", "grid",
-               "vswitch", "vswipe", "wm-actions", "fast-switcher", "animate",
+               "vswitch", "wm-actions", "fast-switcher", "animate",
                "foreign-toplevel", "gtk-shell", "session-lock", "shortcuts-inhibit",
                "wayfire-shell", "window-rules", "idle"]
+    if s["touchpad"]["gestures"]:
+        plugins.append("vswipe")
     # плитка «не засыпать»: метка живёт до перезагрузки
     awake = (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "arven-awake").exists()
     off = 0 if awake else int(s["power"]["screen_off_min"])
@@ -265,6 +293,8 @@ def build(s):
     check_sound(s["sound"])
     check_appearance(s["appearance"])
     check_calendar(s["calendar"])
+    check_notifications(s["notifications"])
+    check_touchpad(s["touchpad"])
     height = int(win["title_height"])
     decorator = "pixdecor" if win["rounded"] and pixdecor_ready() else "decoration"
     plugins[plugins.index("decoration")] = decorator
@@ -308,6 +338,12 @@ def build(s):
             "slot_l": one_line(keys.get("grid_left", "<super> KEY_LEFT")),
             "slot_r": one_line(keys.get("grid_right", "<super> KEY_RIGHT")),
             "slot_c": one_line(keys.get("grid_up", "<super> KEY_UP")),
+            "slot_t": one_line(keys.get("grid_top", "<super> <shift> KEY_UP")),
+            "slot_b": one_line(keys.get("grid_bottom", "<super> <shift> KEY_DOWN")),
+            "slot_tl": one_line(keys.get("grid_tl", "<super> <shift> KEY_LEFT")),
+            "slot_tr": one_line(keys.get("grid_tr", "<super> <shift> KEY_RIGHT")),
+            "slot_bl": one_line(keys.get("grid_bl", "<super> <ctrl> KEY_LEFT")),
+            "slot_br": one_line(keys.get("grid_br", "<super> <ctrl> KEY_RIGHT")),
             "restore": one_line(keys.get("grid_down", "<super> KEY_DOWN")),
         },
         "animate": {
@@ -319,7 +355,6 @@ def build(s):
         },
         # с индикатором переход рисует он: переезд Wayfire закрыл бы его собой
         "vswitch": {"duration": "0ms" if desk["switcher"] else slide},
-        "vswipe": {"fingers": 3, "duration": slide},
         "fast-switcher": {
             "activate": "<alt> KEY_TAB",
             "activate_backward": "<alt> <shift> KEY_TAB",
@@ -329,6 +364,9 @@ def build(s):
             "minimize": one_line(keys["minimize"]),
         },
     }
+
+    if s["touchpad"]["gestures"]:
+        sections["vswipe"] = {"fingers": int(s["touchpad"]["fingers"]), "duration": slide}
 
     if blur:
         sections["blur"] = {"blur_by_default": 'app_id is "arven-panel"'}
@@ -372,9 +410,18 @@ def build(s):
         sections["vswitch"][f"with_win_{n}"] = f"<super> <shift> KEY_{n}"
 
     command = {}
-    # выбранная тема значков для окон Quickshell: переменная сильнее встроенной по умолчанию
+    # тема значков, размер шрифта и масштаб для окон Quickshell: переменная сильнее встроенной по умолчанию
     icons = str(s["appearance"].get("icons", "")).strip()
-    icon_env = ("env QS_ICON_THEME=" + shlex.quote(icons) + " ") if icons else ""
+    font_size = int(s["appearance"].get("font_size", 10))
+    look_scale = float(s["appearance"].get("scale", 1))
+    parts = []
+    if icons:
+        parts.append("QS_ICON_THEME=" + shlex.quote(icons))
+    if font_size != 10:
+        parts.append(f"QT_FONT_DPI={round(96 * font_size / 10)}")
+    if look_scale != 1:
+        parts.append(f"QT_SCALE_FACTOR={look_scale:g}")
+    icon_env = ("env " + " ".join(parts) + " ") if parts else ""
     own = {"settings": icon_env + "quickshell -p " + shlex.quote(str(ROOT / "settings-ui")),
            "launcher": "quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call launcher toggle",
            "update": icon_env + "quickshell -p " + shlex.quote(str(ROOT / "update-ui")),   # обновления, откат, магазин
@@ -408,6 +455,8 @@ def build(s):
     shot = shlex.quote(str(ROOT / "bin" / "arven-shot"))
     fixed["shot_area"] = ("binding", keys["screenshot"], one_line(shot))
     fixed["shot_full"] = ("binding", keys["screenshot_full"], one_line(shot + " full"))
+    fixed["ocr"] = ("binding", keys.get("ocr", "<super> <shift> KEY_O"),
+                    one_line(shlex.quote(str(ROOT / "bin" / "arven-ocr"))))
     fixed["clipboard"] = ("binding", keys["clipboard"],
                           one_line("quickshell ipc -p " + shlex.quote(str(ROOT / "shell")) + " call clipboard toggle"))
     # нажали — показать, отпустили — перейти. имена разные, иначе команда у них была бы общая.
@@ -510,7 +559,10 @@ def upgrade(user):
     # вместо затемнения с индикатором столы теперь плавно переезжают; вернуть можно в настройках
     if version < 6 and user.get("desktop", {}).get("switcher") is True:
         del user["desktop"]["switcher"]
-    user["version"] = max(version, 7)
+    # на панели появились мини-плеер и загрузка CPU/памяти: нетронутый правый край берём новый
+    if version < 8 and panel.get("right") == "tray layout wifi bluetooth volume clock":
+        panel["right"] = "media usage tray layout wifi bluetooth volume clock"
+    user["version"] = max(version, 8)
     if version >= 2:
         return
     if panel.get("center") == "clock" and panel.get("right") == "tray volume battery settings power":
@@ -574,9 +626,10 @@ def fontconfig(font):
 
 
 def theme(dark, cursor=None, appearance=None):
-    """Тёмный или светлый вид программ GTK и Qt, значки и шрифт. Остальное в их настройках не трогаем."""
+    """Тёмный или светлый вид программ GTK и Qt, значки, шрифт и масштаб. Остальное в их настройках не трогаем."""
     look = appearance or {}
     icons, font = str(look.get("icons", "")), str(look.get("font", ""))
+    size, scale = int(look.get("font_size", 10)), float(look.get("scale", 1))
     for folder in ("gtk-3.0", "gtk-4.0"):
         path = CONFIG.parent / folder / "settings.ini"
         ini = configparser.ConfigParser(interpolation=None)
@@ -593,7 +646,9 @@ def theme(dark, cursor=None, appearance=None):
         if icons:
             ini.set("Settings", "gtk-icon-theme-name", icons)
         if font:
-            ini.set("Settings", "gtk-font-name", font + " 10")
+            ini.set("Settings", "gtk-font-name", f"{font} {size}")
+        if scale != 1:
+            ini.set("Settings", "gtk-xft-dpi", str(round(96 * 1024 * scale)))
         if cursor:
             ini.set("Settings", "gtk-cursor-theme-name", cursor["cursor_theme"])
             ini.set("Settings", "gtk-cursor-theme-size", str(cursor["cursor_size"]))
@@ -607,7 +662,9 @@ def theme(dark, cursor=None, appearance=None):
     if icons:
         entries.append(("icon-theme", icons))
     if font:
-        entries.append(("font-name", font + " 10"))
+        entries.append(("font-name", f"{font} {size}"))
+    if scale != 1:
+        entries.append(("text-scaling-factor", f"{scale:g}"))
     if cursor:
         entries += [("cursor-theme", cursor["cursor_theme"]), ("cursor-size", str(cursor["cursor_size"]))]
     for key, value in entries:

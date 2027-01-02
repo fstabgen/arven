@@ -12,14 +12,34 @@ ColumnLayout {
     property var fonts: []
     property string currentIcons: ""
     property string currentFont: ""
+    property int fontSize: 10
+    property real scaleValue: 1
+    readonly property var scaleCodes: [0.75, 1, 1.25, 1.5, 1.75, 2]
+    readonly property var scaleNames: ["75%", "100%", "125%", "150%", "175%", "200%"]
     spacing: 12
 
     onAppChanged: if (app) {
         currentIcons = app.read("appearance.icons") || ""
         currentFont = app.read("appearance.font") || ""
+        fontSize = Number(app.read("appearance.font_size") ?? 10)
+        scaleValue = Number(app.read("appearance.scale") ?? 1)
         refresh()
     }
     Component.onCompleted: if (app) refresh()
+
+    function pickFontSize(value) {
+        if (!app) return
+        const next = Math.max(8, Math.min(18, Math.round(Number(value) || 10)))
+        fontSize = next
+        app.write("appearance.font_size", next)
+        app.apply()
+    }
+    function pickScale(index) {
+        if (!app || index < 0 || index >= scaleCodes.length) return
+        scaleValue = scaleCodes[index]
+        app.write("appearance.scale", scaleValue)
+        app.apply()
+    }
 
     function refresh() {
         icons.running = true
@@ -112,6 +132,63 @@ ColumnLayout {
                 model: page.fonts
                 currentIndex: Math.max(0, page.fonts.indexOf(page.currentFont))
                 onActivated: index => page.pickFont(page.fonts[index])
+            }
+        }
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: sizeBox.implicitHeight + 32
+        radius: 24
+        color: Style.card
+        ColumnLayout {
+            id: sizeBox
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
+            spacing: 8
+            Text { text: "Размер шрифта"; color: Style.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+            Text {
+                Layout.fillWidth: true
+                text: "Размер текста в программах GTK и Qt (8–18 pt)."
+                color: Style.muted
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                spacing: 12
+                ArNumber {
+                    from: 8
+                    to: 18
+                    step: 1
+                    value: page.fontSize
+                    onEdited: next => page.pickFontSize(next)
+                }
+                Text { text: page.fontSize + " pt"; color: Style.text; font.pixelSize: 14; Layout.fillWidth: true }
+            }
+        }
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: scaleBox.implicitHeight + 32
+        radius: 24
+        color: Style.card
+        ColumnLayout {
+            id: scaleBox
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
+            spacing: 8
+            Text { text: "Масштаб интерфейса"; color: Style.text; font.pixelSize: 15; font.weight: Font.DemiBold }
+            Text {
+                Layout.fillWidth: true
+                text: "Увеличивает интерфейс целиком. Для панели и окон Arven применится после повторного входа."
+                color: Style.muted
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+            ArSelect {
+                Layout.fillWidth: true
+                model: page.scaleNames
+                currentIndex: Math.max(0, page.scaleCodes.indexOf(page.scaleValue))
+                onActivated: index => page.pickScale(index)
             }
         }
     }

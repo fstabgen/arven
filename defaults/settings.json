@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "keyboard": {
     "layouts": "us,ru",
     "switch": "grp:win_space_toggle"
@@ -7,6 +7,10 @@
   "mouse": {
     "accel_profile": "flat",
     "natural_scroll_touchpad": true
+  },
+  "touchpad": {
+    "gestures": true,
+    "fingers": 3
   },
   "windows": {
     "title_height": 28,
@@ -55,11 +59,20 @@
   },
   "sound": {
     "events": true,
-    "volume": 70
+    "volume": 70,
+    "muted_apps": []
   },
   "appearance": {
     "icons": "Papirus-Dark",
-    "font": "Noto Sans"
+    "font": "Noto Sans",
+    "font_size": 10,
+    "scale": 1
+  },
+  "notifications": {
+    "quiet": false,
+    "schedule": false,
+    "from": "23:00",
+    "to": "07:00"
   },
   "calendar": {
     "events": []
@@ -96,10 +109,17 @@
     "light_up": "KEY_BRIGHTNESSUP",
     "light_down": "KEY_BRIGHTNESSDOWN",
     "play": "KEY_PLAYPAUSE | <super> <shift> KEY_SPACE",
+    "ocr": "<super> <shift> KEY_O",
     "grid_left": "<super> KEY_LEFT",
     "grid_right": "<super> KEY_RIGHT",
     "grid_up": "<super> KEY_UP",
-    "grid_down": "<super> KEY_DOWN"
+    "grid_down": "<super> KEY_DOWN",
+    "grid_top": "<super> <shift> KEY_UP",
+    "grid_bottom": "<super> <shift> KEY_DOWN",
+    "grid_tl": "<super> <shift> KEY_LEFT",
+    "grid_tr": "<super> <shift> KEY_RIGHT",
+    "grid_bl": "<super> <ctrl> KEY_LEFT",
+    "grid_br": "<super> <ctrl> KEY_RIGHT"
   },
   "displays": [],
   "night": {
@@ -130,7 +150,7 @@
     "height": 40,
     "left": "launcher dock windows",
     "center": "",
-    "right": "tray layout wifi bluetooth volume clock",
+    "right": "media usage tray layout wifi bluetooth volume clock",
     "pinned": [
       "kitty",
       "firefox"

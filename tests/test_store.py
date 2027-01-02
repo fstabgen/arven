@@ -30,7 +30,7 @@ class Store(unittest.TestCase):
         self.store = runpy.run_path(str(ROOT / "bin" / "arven-store"))
         self.names = {s.name: s for s in self.store["sw"].SOFTWARE}
 
-    def test_listing_carries_tags_and_state(self):
+    def test_listing_carries_state(self):
         g = self.store["listing"].__globals__
         g["lines"] = lambda *argv: {"firefox"} if argv[:2] == ("pacman", "-Qq") else set()
         items = self.store["listing"]()
@@ -38,9 +38,7 @@ class Store(unittest.TestCase):
         by = {item["name"]: item for item in items}
         self.assertTrue(by["Firefox"]["installed"])
         self.assertFalse(by["Telegram"]["installed"])
-        self.assertEqual(by["Firefox"]["tags"][0], "браузеры")
-        self.assertIn("браузер", by["Firefox"]["tags"])
-        self.assertTrue(all(item["tags"] for item in items))
+        self.assertNotIn("tags", by["Firefox"])
         self.assertIn("details", by["Firefox"])
         self.assertTrue({"pacman", "aur", "flatpak"} <= {item["source"] for item in items})
 

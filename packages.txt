@@ -60,3 +60,7 @@ cliphist
 gammastep
 power-profiles-daemon
 matugen
+tesseract
+tesseract-data-eng
+tesseract-data-rus
+system-config-printer

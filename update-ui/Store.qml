@@ -12,7 +12,6 @@ Item {
     property string root
     property var items: []
     property string category: ""
-    property string tag: ""
     property bool onlyInstalled: false
     property string status: ""
 
@@ -29,22 +28,13 @@ Item {
     property string result: ""          // "", ok, failed
 
     readonly property var categories: items.map(i => i.cat).filter((c, n, all) => all.indexOf(c) === n)
-    // частые теги: редкие всё равно находятся поиском
-    readonly property var tags: {
-        const count = {}
-        for (const item of items)
-            for (const name of (item.tags || [])) count[name] = (count[name] || 0) + 1
-        return Object.keys(count).filter(name => count[name] >= 2)
-            .sort((a, b) => count[b] - count[a] || (a < b ? -1 : a > b ? 1 : 0)).slice(0, 24)
-    }
     readonly property var shown: {
         const query = search.text.trim().toLowerCase()
         return items.filter(i => {
             if (onlyInstalled && !i.installed) return false
             if (category !== "" && i.cat !== category) return false
-            if (tag !== "" && (i.tags || []).indexOf(tag) < 0) return false
             if (query === "") return true
-            const haystack = [i.name, i.cat, i.about || "", i.details || "", (i.tags || []).join(" ")].join(" ").toLowerCase()
+            const haystack = [i.name, i.cat, i.about || "", i.details || ""].join(" ").toLowerCase()
             return haystack.indexOf(query) >= 0
         })
     }
@@ -282,7 +272,7 @@ Item {
             ArField {
                 id: search
                 Layout.fillWidth: true
-                placeholderText: "Найти по названию, категории или тегу…"
+                placeholderText: "Найти по названию или категории…"
             }
             ArButton {
                 text: list.running ? "Обновляю…" : "Обновить список"
@@ -352,22 +342,6 @@ Item {
                 }
             }
         }
-        Flow {
-            Layout.fillWidth: true
-            spacing: 4
-            visible: search.text.trim() === "" && store.tags.length > 0
-            ArButton { text: "любой тег"; active: store.tag === ""; onClicked: store.tag = "" }
-            Repeater {
-                model: store.tags
-                ArButton {
-                    required property string modelData
-                    text: "#" + modelData
-                    active: store.tag === modelData
-                    onClicked: store.tag = store.tag === modelData ? "" : modelData
-                }
-            }
-        }
-
         // ход общего обновления
         Ask {
             visible: store.actionKind === "update" && store.installing && store.askKind !== ""
@@ -500,27 +474,6 @@ Item {
                     font.pixelSize: 13
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Repeater {
-                        model: store.app && store.app.tags ? store.app.tags : []
-                        Rectangle {
-                            required property string modelData
-                            width: tagText.implicitWidth + 16
-                            height: 22
-                            radius: 11
-                            color: Style.soft
-                            Text {
-                                id: tagText
-                                anchors.centerIn: parent
-                                text: "#" + parent.modelData
-                                color: Style.muted
-                                font.pixelSize: 11
-                            }
-                        }
-                    }
                 }
             }
             RowLayout {
